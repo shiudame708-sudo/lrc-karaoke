@@ -47,6 +47,9 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .w{display:inline-block;--p:-20%;background-image:linear-gradient(90deg,#fff calc(var(--p) - 9%),rgba(255,255,255,.38) calc(var(--p) + 9%));-webkit-background-clip:text;background-clip:text;color:transparent;transition:transform .4s ease-out}
 .ln:not(.act) .w{background-image:linear-gradient(#fff,#fff)}
 .w.up{transform:translateY(-2px)}
+.ln.deco .w{background:none;color:inherit;opacity:.35;margin-right:.15em;transition:opacity .3s}
+.ln.deco .w.up{opacity:1;animation:rebote .7s ease-in-out infinite alternate}
+@keyframes rebote{from{transform:translateY(0)}to{transform:translateY(-8px)}}
 .dots span{display:inline-block;width:12px;height:12px;border-radius:50%;background:#fff;margin-right:9px;opacity:.35;transition:opacity .3s,transform .3s}
 .dots span.on{opacity:1;transform:scale(1.15)}
 .bot{padding:6px 22px 20px}
@@ -201,6 +204,7 @@ textarea{width:100%;min-height:180px;margin-top:12px;background:#0c050e;color:va
 <section>
 <h2>3. Guardar</h2>
 <label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:12px"><input type="checkbox" id="mochyFix" checked style="width:22px;height:22px;margin-top:2px;accent-color:var(--acc)"><span>Compatibilidad con Mochy: la última palabra antes de un renglón vacío o «...» dura hasta tu marca (agrega un carácter invisible al final de esas líneas).</span></label>
+<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:12px"><input type="checkbox" id="emoEsp" checked style="width:22px;height:22px;margin-top:2px;accent-color:var(--acc)"><span>Emojis como palabras sueltas: separa con un espacio los renglones de solo emojis (🐱 🐱 🐱) para que Mochy los mueva como a las letras. Apágalo si los quieres pegados.</span></label>
 <div class="row"><button id="dl" class="pri" disabled>Descargar</button><button id="cp" disabled>Copiar texto</button></div>
 <p id="msg" class="muted"></p>
 <textarea id="out" readonly placeholder="Aquí aparecerá el LRC con tiempos por palabra"></textarea>
@@ -219,6 +223,8 @@ const p2=n=>String(n).padStart(2,'0');
 const fmt=s=>{const c=Math.round(Math.max(0,s)*100),m=Math.floor(c/6000),r=c%6000;return p2(m)+':'+p2(Math.floor(r/100))+'.'+p2(r%100)};
 const mmss=s=>{s=Math.max(0,s|0);return Math.floor(s/60)+':'+p2(s%60)};
 const spd=()=>+$('spd').value, off=()=>+$('off').value/1000;
+const esDeco=t=>!!t&&t!=='...'&&t!=='…'&&!/[\p{L}\p{N}]/u.test(t);
+const emojis=t=>{t=t.replace(/\s+/g,'');try{return [...new Intl.Segmenter(undefined,{granularity:'grapheme'}).segment(t)].map(x=>x.segment)}catch{return Array.from(t)}};
 const esc=s=>s.replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 
 function parse(text){
@@ -233,7 +239,7 @@ function parse(text){
     } else if(/^\[[a-z#]+:/i.test(r)) meta.push(r);
   }
   lines.sort((a,b)=>a.t0-b.t0);
-  lines.forEach(l=>{l.t=l.t0;l.words=l.text&&l.text!=='...'?l.text.split(' '):[];l.wt=[];l.man=[];l.ae=null;l.aw=l.tw&&l.tw.length===l.words.length?l.tw.map(x=>x[0]):[]});
+  lines.forEach(l=>{l.t=l.t0;l.deco=esDeco(l.text);l.words=l.deco?emojis(l.text):l.text&&l.text!=='...'?l.text.split(' '):[];l.wt=[];l.man=[];l.ae=null;l.aw=l.tw&&l.tw.length===l.words.length?l.tw.map(x=>x[0]):[]});
   A=null;idx=0;mkFlat();
   const g=k=>{const m=meta.find(x=>x.toLowerCase().startsWith('['+k+':'));return m?m.slice(k.length+2,-1).trim():''};
   $('ttl').textContent=g('ti')||fname; $('art').textContent=g('ar')||g('al')||'';
@@ -243,6 +249,8 @@ function auto(){
   const s=spd();
   lines.forEach((l,i)=>{
     if(!l.words.length){l.t=l.t0;return}
+    if(l.deco){const fin=(i+1<lines.length?lines[i+1].t0:(aud.duration||l.t0+4))-.02,n=l.words.length;
+      l.t=l.t0;l.wt=l.words.map((_,j)=>l.t0+(fin-l.t0)*j/n);return}
     const nextT=i+1<lines.length?lines[i+1].t0:(aud.duration||l.t0+8);
     const ws=l.words.map(syl),tot=ws.reduce((a,b)=>a+b,0);
     const dur=Math.min(Math.max(.2,nextT-l.t0-.05),tot*s+.25);
@@ -267,7 +275,7 @@ function build(){
     const wt=clean(l),nx=lines[i+1],fin=endOf(i,wt);
     // Mochy ignora la etiqueta final si después viene un renglón vacío o "...": una palabra invisible (U+200B) en el final la sostiene
     const inv=$('mochyFix').checked&&(!nx||!nx.words.length)?'\u200b':'';
-    out.push('['+T(l.t)+']'+l.words.map((w,j)=>'<'+T(wt[j])+'>'+w).join(' ')+' <'+T(fin)+'>'+inv);
+    out.push('['+T(l.t)+']'+l.words.map((w,j)=>'<'+T(wt[j])+'>'+w).join(l.deco&&!$('emoEsp').checked?'':' ')+' <'+T(fin)+'>'+inv);
   });
   $('out').value=out.join('\n')+'\n';
   $('dl').disabled=$('cp').disabled=false;
@@ -277,7 +285,7 @@ function build(){
 function gapLen(i){const n=lines[i+1];return (n?n.t:(aud.duration||lines[i].t+4))-lines[i].t}
 function renderList(){
   list.innerHTML=lines.map((l,i)=>l.words.length
-    ?'<div class="ln" data-i="'+i+'">'+l.words.map(w=>'<span class="w">'+esc(w)+'</span>').join(' ')+'</div>'
+    ?'<div class="ln'+(l.deco?' deco':'')+'" data-i="'+i+'">'+l.words.map(w=>'<span class="w">'+esc(w)+'</span>').join(l.deco?'':' ')+'</div>'
     :'<div class="ln dots'+(gapLen(i)<4&&l.text!=='...'?' hide':'')+'" data-i="'+i+'"><span></span><span></span><span></span></div>').join('');
   els=[...list.children];curLi=-2;sel=null;eIdx=-1;loopOn=false;showEdit();
 }
@@ -382,11 +390,11 @@ async function autoWords(){
 }
 $('covIn').onchange=e=>{const f=e.target.files[0];if(!f)return;const u='url("'+URL.createObjectURL(f)+'")';$('cov').style.backgroundImage=u;$('cov').textContent='';$('bgi').style.backgroundImage=u;$('bgi').style.opacity=1};
 aud.addEventListener('loadedmetadata',()=>{$('td').textContent=mmss(aud.duration);refresh();if(lines.length)renderList()});
-$('spd').oninput=refresh;$('mochyFix').onchange=()=>lines.length&&build();$('off').oninput=refresh;
+$('spd').oninput=refresh;$('mochyFix').onchange=()=>lines.length&&build();$('emoEsp').onchange=()=>lines.length&&build();$('off').oninput=refresh;
 $('rate').onchange=e=>aud.playbackRate=+e.target.value;
 
 let tapBy='word';
-function mkFlat(){flat=[];lines.forEach(l=>{if(!l.words.length)return;if(tapBy==='line')flat.push([l,-1]);else l.words.forEach((_,wi)=>flat.push([l,wi]))});idx=Math.min(idx,flat.length)}
+function mkFlat(){flat=[];lines.forEach(l=>{if(!l.words.length||l.deco)return;if(tapBy==='line')flat.push([l,-1]);else l.words.forEach((_,wi)=>flat.push([l,wi]))});idx=Math.min(idx,flat.length)}
 $('tapBy').onchange=async e=>{tapBy=e.target.value;idx=0;mkFlat();showNext();if(tapBy==='line'&&!A){$('msg').textContent='Analizando la canción para ubicar las palabras…';await ensureA();$('msg').textContent=''}};
 const setMode=m=>{mode=m;$('pAuto').hidden=m!=='auto';$('pMan').hidden=m!=='man';$('tAuto').classList.toggle('on',m==='auto');$('tMan').classList.toggle('on',m==='man');showNext()};
 $('tAuto').onclick=()=>setMode('auto');$('tMan').onclick=()=>setMode('man');
@@ -498,7 +506,7 @@ function wordsAt(l,a,b){
 }
 function fillWords(){
   lines.forEach((l,i)=>{
-    if(l.tw&&l.tw.length&&l.tw.length===l.words.length)return;
+    if(l.deco||(l.tw&&l.tw.length&&l.tw.length===l.words.length))return;
     if(!A){l.aw=[];l.ae=null;return}
     const b=i+1<lines.length?lines[i+1].t0:A.dur;
     wordsAt(l,l.t0,Math.min(b,l.t0+30));
@@ -748,7 +756,7 @@ $('iaGo').onclick=async()=>{
       idx=0;mkFlat();renderList();
     } else {
       lines.forEach((l,i)=>{
-        if(!l.words.length)return;tot++;
+        if(!l.words.length||l.deco)return;tot++;
         const b=i+1<lines.length?lines[i+1].t0:dur,a=Math.max(0,l.t0-.25),f0=Math.floor(a*50),f1=Math.min(T,Math.ceil(Math.min(b,l.t0+30)*50));
         const [ids,own]=iaIds(l.words,map,BL),R=vit(E,C,f0,f1,ids,BL);if(!R)return;
         const ts=iaTiempos(R,own,l.words.length,f0);
