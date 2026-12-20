@@ -22,6 +22,7 @@ button:disabled{opacity:.45;cursor:default}
 main{max-width:760px;margin:0 auto;padding:0 16px 40px}
 section{background:var(--card);border-radius:18px;padding:18px;margin-top:16px}
 input[type=range]{width:100%;accent-color:var(--acc)}
+[hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -55,6 +56,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .ctr button{background:none;border:0;padding:0;min-width:60px;min-height:60px;display:grid;place-items:center}
 .ctr svg{fill:#fff}
 .exp{position:absolute;top:18px;right:14px;width:40px;height:40px;min-height:40px;padding:0;border-radius:50%;background:#ffffff26;border:0;color:#fff;font-size:18px;z-index:2}
+#ply>#exp{position:absolute}
 .ply.full .top,.ply.full .bot{display:none}
 .ply.full .lyr{padding-top:40px}
 </style>
@@ -181,6 +183,7 @@ textarea{width:100%;min-height:180px;margin-top:12px;background:#0c050e;color:va
 </style>
 <section>
 <h2>3. Guardar</h2>
+<label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:12px"><input type="checkbox" id="mochyFix" checked style="width:22px;height:22px;margin-top:2px;accent-color:var(--acc)"><span>Compatibilidad con Mochy: la última palabra antes de un renglón vacío o «...» dura hasta tu marca (agrega un carácter invisible al final de esas líneas).</span></label>
 <div class="row"><button id="dl" class="pri" disabled>Descargar</button><button id="cp" disabled>Copiar texto</button></div>
 <p id="msg" class="muted"></p>
 <textarea id="out" readonly placeholder="Aquí aparecerá el LRC con tiempos por palabra"></textarea>
@@ -244,8 +247,10 @@ function build(){
   const out=[];
   lines.forEach((l,i)=>{
     if(!l.words.length){out.push('['+T(l.t)+']'+(l.text==='...'?'...':''));return}
-    const wt=clean(l);
-    out.push('['+T(l.t)+']'+l.words.map((w,j)=>'<'+T(wt[j])+'>'+w).join(' ')+' <'+T(endOf(i,wt))+'>');
+    const wt=clean(l),nx=lines[i+1],fin=endOf(i,wt);
+    // Mochy ignora la etiqueta final si después viene un renglón vacío o "...": una palabra invisible (U+200B) en el final la sostiene
+    const inv=$('mochyFix').checked&&(!nx||!nx.words.length)?'\u200b':'';
+    out.push('['+T(l.t)+']'+l.words.map((w,j)=>'<'+T(wt[j])+'>'+w).join(' ')+' <'+T(fin)+'>'+inv);
   });
   $('out').value=out.join('\n')+'\n';
   $('dl').disabled=$('cp').disabled=false;
@@ -360,7 +365,7 @@ async function autoWords(){
 }
 $('covIn').onchange=e=>{const f=e.target.files[0];if(!f)return;const u='url("'+URL.createObjectURL(f)+'")';$('cov').style.backgroundImage=u;$('cov').textContent='';$('bgi').style.backgroundImage=u;$('bgi').style.opacity=1};
 aud.addEventListener('loadedmetadata',()=>{$('td').textContent=mmss(aud.duration);refresh();if(lines.length)renderList()});
-$('spd').oninput=refresh;$('off').oninput=refresh;
+$('spd').oninput=refresh;$('mochyFix').onchange=()=>lines.length&&build();$('off').oninput=refresh;
 $('rate').onchange=e=>aud.playbackRate=+e.target.value;
 
 let tapBy='word';
