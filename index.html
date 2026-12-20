@@ -157,6 +157,7 @@ input[type=file]{font-size:16px;color:var(--mut)}
 <button id="iaGo" class="pri">Ubicar palabras con IA</button>
 <p id="iaMsg" class="muted"></p>
 <p id="iaHilos" class="muted"></p>
+<label id="nucBox" hidden style="display:grid;gap:6px;font-weight:600">Núcleos a usar (cambiarlo recarga la página) <select id="iaNuc"></select></label>
 </section>
 
 <section>
@@ -569,13 +570,20 @@ $('detect').onclick=async()=>{
 /* ===== IA en el celular (MMS por ONNX) ===== */
 const LAB=['-','a','i','e','n','o','u','t','s','r','m','k','l','d','g','h','y','b','p','w','c','v','j','z','f',"'",'q','x'];
 let iaVocab=null,iaSess=null,iaFile=null,iaRun=false;
-const HILOS=self.crossOriginIsolated?Math.max(1,Math.min(6,(navigator.hardwareConcurrency||4)-1)):1;
+const NUC=navigator.hardwareConcurrency||4;let nucPref=0;try{nucPref=+localStorage.getItem('lrc-nucleos')||0}catch{}
+const HILOS=self.crossOriginIsolated?Math.max(1,Math.min(NUC,nucPref||Math.min(6,NUC-1))):1;
 const iaMsg=t=>$('iaMsg').textContent=t,pause=()=>new Promise(r=>setTimeout(r,0));
 const idb=(mode,fn)=>new Promise((res,rej)=>{try{const r=indexedDB.open('lrc-ia',1);r.onupgradeneeded=()=>r.result.createObjectStore('m');
   r.onsuccess=()=>{const tx=r.result.transaction('m',mode),q=fn(tx.objectStore('m'));tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error);tx.onabort=()=>rej(tx.error)};r.onerror=()=>rej(r.error)}catch(e){rej(e)}});
 (async()=>{try{const b=await idb('readonly',st=>st.get('mms'));if(b)iaMsg('Modelo guardado en este celular ✓ (no hace falta cargarlo otra vez).')}catch{}
   try{const v=await idb('readonly',st=>st.get('vocab'));if(v)iaVocab=v}catch{}})();
-$('iaHilos').textContent=self.crossOriginIsolated?`Modo rápido activo: usa ${HILOS} núcleos del procesador.`:'Modo rápido no activo (1 núcleo). Recarga la página una vez para activarlo.';
+$('iaHilos').textContent=self.crossOriginIsolated?`Modo rápido activo: usa ${HILOS} de ${NUC} núcleos del procesador.`:'Modo rápido no activo (1 núcleo). Recarga la página una vez para activarlo.';
+if(self.crossOriginIsolated){
+  const opc=[...new Set([2,4,6,7,8,NUC].filter(n=>n<=NUC))].sort((a,b)=>a-b);
+  $('iaNuc').innerHTML=opc.map(n=>`<option value="${n}"${n===HILOS?' selected':''}>${n} núcleos${n===Math.min(6,NUC-1)?' (recomendado)':''}</option>`).join('');
+  $('nucBox').hidden=false;
+  $('iaNuc').onchange=e=>{try{localStorage.setItem('lrc-nucleos',e.target.value)}catch{}location.reload()};
+}
 const MURL='https://huggingface.co/Mes51/potlyrics-align/resolve/main/mms.onnx?download=true';
 $('iaBaja').onclick=async()=>{
   const bt=$('iaBaja');bt.disabled=true;
@@ -688,7 +696,7 @@ $('iaGo').onclick=async()=>{
   if(srcMode==='txt'){textos=$('plain').value.split(/\r?\n/).map(t=>t.replace(/\[[^\]]*\]|<[^>]*>/g,'').replace(/\s+/g,' ').trim()).filter(Boolean);
     if(!textos.length){iaMsg('Pega primero la letra en el paso 1.');return}}
   else if(!lines.some(l=>l.words.length)){iaMsg('Carga primero tu .lrc en el paso 1.');return}
-  iaRun=true;$('iaGo').disabled=true;let lock=null;
+  iaRun=true;$('iaGo').disabled=true;let lock=null;const tIni=performance.now();
   try{lock=await navigator.wakeLock?.request('screen')}catch{}
   try{
     const sess=await iaSesion();
@@ -733,7 +741,8 @@ $('iaGo').onclick=async()=>{
       });
     }
     refresh();curLi=-2;
-    iaMsg(`Listo: ${ok} de ${tot} líneas ubicadas con IA. Dale play arriba; si alguna quedó mal, tócala para corregirla.`);
+    const sg=Math.round((performance.now()-tIni)/1000);
+    iaMsg(`Listo en ${Math.floor(sg/60)} min ${sg%60} s: ${ok} de ${tot} líneas ubicadas con IA. Dale play arriba; si alguna quedó mal, tócala para corregirla.`);
   }catch(e){
     iaMsg('No se pudo: '+(e&&e.message?e.message:e)+(String(e).match(/memory|Memory|allocat/)?' (el celular se quedó sin memoria)':''));
   }finally{iaRun=false;$('iaGo').disabled=false;try{lock&&lock.release()}catch{}}
