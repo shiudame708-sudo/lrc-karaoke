@@ -142,6 +142,22 @@ input[type=file]{font-size:16px;color:var(--mut)}
 #iaGo{width:100%;min-height:56px;margin-top:10px}
 #iaMsg{min-height:22px;margin-top:8px;color:var(--ink)}
 </style>
+<style>
+#sep{border:2px solid #2fb8a8}
+#sepGo{width:100%;min-height:56px;margin-top:10px}
+#sepMsg{min-height:22px;margin-top:8px;color:var(--ink)}
+</style>
+<section id="sep">
+<h2>Separar la voz (opcional)</h2>
+<p class="muted">Saca la voz sola de la canción con Demucs, como Moises, pero en tu celular y sin límite. La IA de abajo la usa automáticamente. Si tienes tu .lrc cargado, solo separa las partes con letra. Tarda varios minutos: pantalla encendida y cargador conectado.</p>
+<label style="display:grid;gap:6px;font-weight:600">Calidad <select id="sepMod">
+<option value="ft">Mejor calidad (Demucs especialista en voz, 166 MB)</option>
+<option value="ht">Más rápido (Demucs normal, ~150 MB)</option></select></label>
+<button id="sepGo" class="pri">Separar la voz de la canción</button>
+<div class="row" style="margin-top:8px"><button id="sepDl" hidden>Descargar la voz (.wav)</button><button id="sepX" hidden>Quitar la voz separada</button></div>
+<p id="sepMsg" class="muted"></p>
+</section>
+
 <section id="ia">
 <h2>IA en el celular (experimental)</h2>
 <p class="muted">Usa un modelo de alineación (MMS) que corre en tu celular: escucha la canción y ubica cada letra donde se canta. Es lo más preciso, pero tarda unos minutos y el celular trabaja duro (mejor conectado al cargador y con la pantalla encendida).</p>
@@ -356,8 +372,8 @@ $('audIn').onchange=e=>{const f=e.target.files[0];if(f){A=null;aud.src=URL.creat
 let anaBusy=false;
 $('vozIn').onchange=()=>{A=null;autoWords()};
 async function autoWords(){
-  if(anaBusy||!lines.length||!($('vozIn').files[0]||$('audIn').files[0])||!lines.some(l=>l.words.length&&!(l.tw&&l.tw.length===l.words.length)))return;
-  anaBusy=true;$('info').textContent=$('vozIn').files[0]?'Escuchando la pista de voz para ubicar cada palabra…':'Escuchando la canción para ubicar cada palabra…';
+  if(anaBusy||!lines.length||!(vozFile()||$('audIn').files[0])||!lines.some(l=>l.words.length&&!(l.tw&&l.tw.length===l.words.length)))return;
+  anaBusy=true;$('info').textContent=vozFile()?'Escuchando la pista de voz para ubicar cada palabra…':'Escuchando la canción para ubicar cada palabra…';
   await new Promise(r=>setTimeout(r,30));
   await ensureA();anaBusy=false;
   if(!A){$('info').textContent='No pude analizar el audio; las palabras se reparten por sílabas.';return}
@@ -447,7 +463,7 @@ async function analyze(file){
   const r=await oc.startRendering();
   return analyzeLR(r.getChannelData(0),r.numberOfChannels>1?r.getChannelData(1):r.getChannelData(0),SR);
 }
-async function ensureA(){if(A)return A;const f=$('vozIn').files[0]||$('audIn').files[0];if(!f)return null;try{A=await analyze(f)}catch{A=null}return A}
+async function ensureA(){if(A)return A;const f=vozFile()||$('audIn').files[0];if(!f)return null;try{A=await analyze(f)}catch{A=null}return A}
 function wordsAt(l,a,b){
   l.aw=[];l.ae=null;
   if(!A||!l.words.length)return;
@@ -552,7 +568,7 @@ $('detect').onclick=async()=>{
   $('detect').disabled=true;
   try{
     stat('Escuchando la canción… (puede tardar unos segundos)');await breath();
-    A=await analyze($('vozIn').files[0]||file);
+    A=await analyze(vozFile()||file);
     stat('Buscando dónde se canta cada línea…');await breath();
     const res=align(texts,A);
     fname=file.name.replace(/\.[^.]+$/,'');
@@ -690,7 +706,7 @@ function iaTiempos(R,own,nw,f0){
 }
 $('iaGo').onclick=async()=>{
   if(iaRun)return;
-  const audio=$('vozIn').files[0]||$('audIn').files[0];
+  const audio=vozFile()||$('audIn').files[0];
   if(!audio){iaMsg('Carga primero la canción en el paso 1.');return}
   let textos=null;
   if(srcMode==='txt'){textos=$('plain').value.split(/\r?\n/).map(t=>t.replace(/\[[^\]]*\]|<[^>]*>/g,'').replace(/\s+/g,' ').trim()).filter(Boolean);
@@ -708,7 +724,7 @@ $('iaGo').onclick=async()=>{
       const a=Math.max(0,l.t0-.3),b=Math.min(dur,Math.min(i+1<lines.length?lines[i+1].t0:dur,l.t0+30)+.3),v=ventanas[ventanas.length-1];
       if(v&&a<=v[1]+1)v[1]=Math.max(v[1],b);else ventanas.push([a,b])});
     const sonido=conSonido(w);
-    if(srcMode==='txt'||$('vozIn').files[0])ventanas=cruzar(ventanas,sonido);
+    if(srcMode==='txt'||vozFile())ventanas=cruzar(ventanas,sonido);
     const salta=dur-ventanas.reduce((t,[a,b])=>t+b-a,0);
     if(salta>5){iaMsg(`Me salto ${Math.round(salta)} s de ${Math.round(dur)} s (partes sin voz o sin letra).`);await new Promise(r=>setTimeout(r,1200))}
     const {E,C,T}=await iaEmisiones(sess,w,ventanas);
@@ -747,6 +763,88 @@ $('iaGo').onclick=async()=>{
     iaMsg('No se pudo: '+(e&&e.message?e.message:e)+(String(e).match(/memory|Memory|allocat/)?' (el celular se quedó sin memoria)':''));
   }finally{iaRun=false;$('iaGo').disabled=false;try{lock&&lock.release()}catch{}}
 };
+
+/* ===== separador de voz ===== */
+let vozSep=null,sepRun=false;
+function vozFile(){return $('vozIn').files[0]||vozSep}
+const SEPM={ft:{url:'https://huggingface.co/StemSplitio/htdemucs-ft-vocals-onnx/resolve/main/htdemucs_ft_vocals_fp16weights.onnx',key:'sep-ft',mb:166},
+            ht:{url:'https://huggingface.co/StemSplitio/htdemucs-onnx/resolve/main/htdemucs_fp16weights.onnx',key:'sep-ht',mb:150}};
+const sepMsg=t=>$('sepMsg').textContent=t;
+async function bajar(url,mb,etq){
+  const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);
+  const tot=+r.headers.get('content-length')||mb*1e6,rd=r.body.getReader(),ch=[];let got=0,last=0;
+  for(;;){const {done,value}=await rd.read();if(done)break;ch.push(value);got+=value.length;
+    if(got-last>4e6){last=got;sepMsg(`${etq}: ${Math.round(100*got/tot)}% (${Math.round(got/1e6)} de ${Math.round(tot/1e6)} MB)`)}}
+  return new Blob(ch);
+}
+function wavMono(x,sr){
+  const b=new ArrayBuffer(44+x.length*2),v=new DataView(b),w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
+  w(0,'RIFF');v.setUint32(4,36+x.length*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,x.length*2,true);
+  for(let i=0;i<x.length;i++){const s=Math.max(-1,Math.min(1,x[i]));v.setInt16(44+i*2,s<0?s*32768:s*32767,true)}
+  return new Blob([b],{type:'audio/wav'});
+}
+async function separarVoz(sess,L,R,need,prog){
+  const SR=44100,N=343980,OV=Math.floor(N/4),ST=N-OV,total=L.length,inN=sess.inputNames[0],outN=sess.outputNames[0];
+  const win=new Float32Array(N).fill(1);for(let i=0;i<OV;i++){const v=i/OV;win[i]=v;win[N-1-i]=v}
+  const out=new Float32Array(total),wt=new Float32Array(total),buf=new Float32Array(2*N);
+  const starts=[];for(let s=0;s<total;s+=ST){starts.push(s);if(s+N>=total)break}
+  const todo=starts.filter(s=>need(s/SR,Math.min(total,s+N)/SR));let k=0;const t0=performance.now();
+  for(const st of todo){
+    const en=Math.min(st+N,total),len=en-st;buf.fill(0);buf.set(L.subarray(st,en),0);buf.set(R.subarray(st,en),N);
+    const res=await sess.run({[inN]:new ort.Tensor('float32',buf,[1,2,N])}),o=res[outN],d=o.data,S=o.dims[1];
+    const off=Math.min(3,S-1)*2*N;
+    for(let i=0;i<len;i++){out[st+i]+=(d[off+i]+d[off+N+i])*.5*win[i];wt[st+i]+=win[i]}
+    k++;const el=(performance.now()-t0)/1000;prog(k,todo.length,el/k*(todo.length-k));await pause();
+  }
+  for(let i=0;i<total;i++)out[i]=wt[i]>1e-6?out[i]/wt[i]:0;
+  return out;
+}
+$('sepGo').onclick=async()=>{
+  if(sepRun)return;const song=$('audIn').files[0];
+  if(!song){sepMsg('Carga primero la canción en el paso 1.');return}
+  const M=SEPM[$('sepMod').value],cacheKey='voz:'+M.key+':'+song.name+':'+song.size;
+  sepRun=true;$('sepGo').disabled=true;let lock=null,sess=null;const tIni=performance.now();
+  try{lock=await navigator.wakeLock?.request('screen')}catch{}
+  try{
+    let hecha=null;try{hecha=await idb('readonly',st=>st.get(cacheKey))}catch{}
+    if(hecha){vozSep=new File([hecha],song.name.replace(/\.[^.]+$/,'')+'_voz.wav',{type:'audio/wav'})}
+    else{
+      let mod=null;try{mod=await idb('readonly',st=>st.get(M.key))}catch{}
+      if(!mod){mod=await bajar(M.url,M.mb,'Descargando el separador (una sola vez)');try{await idb('readwrite',st=>st.put(mod,M.key))}catch{}}
+      if(iaSess){try{await iaSess.release()}catch{}iaSess=null}
+      ort.env.wasm.wasmPaths=new URL('./',location.href).href;ort.env.wasm.numThreads=HILOS;ort.env.wasm.proxy=false;
+      sepMsg('Preparando el separador… (puede tardar uno o dos minutos)');await pause();
+      sess=await ort.InferenceSession.create(new Uint8Array(await mod.arrayBuffer()),{executionProviders:['wasm'],graphOptimizationLevel:'all'});mod=null;
+      sepMsg('Leyendo la canción…');await pause();
+      const ab=await song.arrayBuffer(),AC=window.AudioContext||window.webkitAudioContext,ac=new AC(),b=await ac.decodeAudioData(ab);ac.close&&ac.close();
+      const oc=new OfflineAudioContext(2,Math.ceil(b.duration*44100),44100),sr=oc.createBufferSource();sr.buffer=b;sr.connect(oc.destination);sr.start();
+      const rr=await oc.startRendering(),L=rr.getChannelData(0),R=rr.getChannelData(1),dur=L.length/44100;
+      let ventanas=null;
+      if(srcMode==='lrc'&&lines.some(l=>l.words.length)){ventanas=[];
+        lines.forEach((l,i)=>{if(!l.words.length)return;const a=Math.max(0,l.t0-1),e=Math.min(dur,(i+1<lines.length?lines[i+1].t0:dur)+1),v=ventanas[ventanas.length-1];
+          if(v&&a<=v[1]+1)v[1]=Math.max(v[1],e);else ventanas.push([a,e])})}
+      const need=(a,b)=>!ventanas||ventanas.some(([x,y])=>x<b&&y>a);
+      const voz=await separarVoz(sess,L,R,need,(k,n,rest)=>sepMsg(`Separando la voz: ${Math.round(100*k/n)}%`+(k<n?` (faltan ~${Math.max(1,Math.ceil(rest/60))} min)`:'')));
+      try{await sess.release()}catch{}sess=null;
+      sepMsg('Guardando la voz…');await pause();
+      const ab2=new OfflineAudioContext(1,1,44100).createBuffer(1,voz.length,44100);ab2.copyToChannel(voz,0);
+      const oc2=new OfflineAudioContext(1,Math.ceil(voz.length*16000/44100),16000),s2=oc2.createBufferSource();s2.buffer=ab2;s2.connect(oc2.destination);s2.start();
+      const w16=(await oc2.startRendering()).getChannelData(0),blob=wavMono(w16,16000);
+      try{await idb('readwrite',st=>st.put(blob,cacheKey))}catch{}
+      vozSep=new File([blob],song.name.replace(/\.[^.]+$/,'')+'_voz.wav',{type:'audio/wav'});
+    }
+    A=null;autoWords();
+    const sg=Math.round((performance.now()-tIni)/1000);
+    sepMsg(hecha?'Esta canción ya estaba separada: usando la voz guardada ✓. Ya puedes tocar «Ubicar palabras con IA».'
+      :`Voz separada en ${Math.floor(sg/60)} min ${sg%60} s ✓. La IA la usará automáticamente: ya puedes tocar «Ubicar palabras con IA».`);
+    $('sepDl').hidden=$('sepX').hidden=false;
+  }catch(e){sepMsg('No se pudo separar: '+(e&&e.message?e.message:e)+(String(e).match(/memory|Memory|alloc/)?' (el celular se quedó sin memoria; prueba la opción «Más rápido»)':''))}
+  finally{if(sess){try{await sess.release()}catch{}}sepRun=false;$('sepGo').disabled=false;try{lock&&lock.release()}catch{}}
+};
+$('sepDl').onclick=()=>{if(!vozSep)return;const u=URL.createObjectURL(vozSep),a=document.createElement('a');a.href=u;a.download=vozSep.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000)};
+$('sepX').onclick=()=>{vozSep=null;A=null;$('sepDl').hidden=$('sepX').hidden=true;sepMsg('Voz separada quitada.')};
+$('audIn').addEventListener('change',()=>{vozSep=null;$('sepDl').hidden=$('sepX').hidden=true;sepMsg('')});
 
 $('cp').onclick=async()=>{
   try{await navigator.clipboard.writeText($('out').value);$('msg').textContent='Copiado. Pégalo en un archivo .lrc nuevo.'}
