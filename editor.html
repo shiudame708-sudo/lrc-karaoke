@@ -286,7 +286,13 @@ $('hAj').onclick=$('eAj').onclick=()=>show('sAj');
 /* ---------- proyecto actual ---------- */
 let P=null,audUrl=null,sucio=false,guardT=0;
 function guardarPronto(){sucio=true;clearTimeout(guardT);guardT=setTimeout(guardarYa,500)}
-async function guardarYa(){if(!P)return;clearTimeout(guardT);P.updated=Date.now();try{await dbPut('p',JSON.parse(JSON.stringify(P)));sucio=false}catch(e){toast('No pude guardar en la app: '+(e&&e.message||e))}}
+async function guardarYa(){if(!P)return;clearTimeout(guardT);P.updated=Date.now();
+  // si la letra viene de un .lrc de tu carpeta, ese mismo archivo se actualiza con cada cambio
+  if(enVivo(P)){const fin=AndroidLRC.writeToFolder('src',P.src,escribirLRC(P,P.conMeta));
+    if(fin){P.imp=P.updated;P.srcMod=Date.now()+3000;vivoFallo=false}else if(!vivoFallo){vivoFallo=true;toast('No pude actualizar '+P.src+' en tu carpeta; tus cambios siguen guardados en la app.')}}
+  try{await dbPut('p',JSON.parse(JSON.stringify(P)));sucio=false}catch(e){toast('No pude guardar en la app: '+(e&&e.message||e))}}
+let vivoFallo=false;
+const enVivo=p=>!!(p&&p.src&&/\.lrc$/i.test(p.src)&&typeof APK!=='undefined'&&APK&&carpeta('src'));
 window.addEventListener('pagehide',()=>{if(sucio)guardarYa()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&sucio)guardarYa()});
 const nuevoId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -549,7 +555,7 @@ setInterval(()=>{
 /* ---------- Finalización ---------- */
 const FM=[['fTi','ti'],['fAl','al'],['fAr','ar'],['fAu','au'],['fBy','by']];
 function nombreDef(){return (P.fileName||P.name||'letra').replace(/\.(lrc|txt)$/i,'')}
-function pintaFin(){if(!P)return;$('fDonde').textContent=APK?(carpeta('dst')?'Se guarda en 📁 '+carpeta('dst')+' (cámbiala en Ajustes).':'Te va a preguntar dónde guardarlo. Puedes fijar una carpeta en Ajustes.'):'';const m=P.meta||{};FM.forEach(([id,k])=>$(id).value=m[k]||'');$('fMeta').checked=!!P.conMeta;$('fNom').value=nombreDef();$('fNomA').disabled=!P.audioName;prev()}
+function pintaFin(){if(!P)return;$('fDonde').textContent=(enVivo(P)?'✔ '+P.src+' ya se va actualizando solo en 📁 '+carpeta('src')+'. «Guardar .lrc» crea una copia nueva. ':'')+(APK?(carpeta('dst')?'«Guardar .lrc» guarda en 📁 '+carpeta('dst')+' (cámbiala en Ajustes).':'«Guardar .lrc» te pregunta dónde guardarlo. Puedes fijar una carpeta en Ajustes.'):'');const m=P.meta||{};FM.forEach(([id,k])=>$(id).value=m[k]||'');$('fMeta').checked=!!P.conMeta;$('fNom').value=nombreDef();$('fNomA').disabled=!P.audioName;prev()}
 function leeFin(){P.meta=P.meta||{};FM.forEach(([id,k])=>{const v=$(id).value.trim();if(v)P.meta[k]=v;else delete P.meta[k]});P.conMeta=$('fMeta').checked;P.fileName=$('fNom').value.trim()||P.name;guardarPronto()}
 function prev(){$('fPrev').textContent=escribirLRC(P,$('fMeta').checked);
   let cero=0,sin=0,desorden=false,prevT=-1;P.lines.forEach((l,i)=>{if(l.t==null){sin++;return}if(i>0&&l.t===0)cero++;if(l.t<prevT)desorden=true;prevT=l.t});
