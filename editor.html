@@ -62,6 +62,9 @@ header.bar button{min-width:44px;padding:0 10px;background:none;border-color:tra
 .addln{display:block;width:calc(100% - 16px);margin:14px 8px;border-style:dashed;background:none;color:var(--mut)}
 #eList .tx{grid-area:tx;padding:6px;font-weight:600;line-height:1.3;border-radius:8px;cursor:pointer;user-select:none;-webkit-user-select:none;overflow-wrap:anywhere}
 #eList .er.bg .tx{font-weight:500}
+.fc{display:flex;align-items:center;gap:6px;margin-top:6px}
+.fc .fpm{min-height:32px;width:38px;padding:0;font-size:18px;color:#7fe3d0;background:#103a35;border:1px solid #1f6b60;border-radius:9px}
+.fc .fv{margin-top:0;white-space:nowrap}
 .fv{display:block;min-height:28px;margin-top:4px;padding:0 10px;font:600 12.5px ui-monospace,monospace;color:#7fe3d0;background:#103a35;border:1px solid #1f6b60;border-radius:9px}
 .ac .fnb{width:40px;font-size:16px;color:#7fe3d0;background:#103a35;border-color:#1f6b60}
 .vac{color:#7d6484;font-weight:500}
@@ -409,14 +412,19 @@ $('cOk').onclick=async()=>{
 function alto(t){t.style.height='auto';t.style.height=t.scrollHeight+'px'}
 /* ---- selección (mantén presionado un renglón, como en LRC Editor) ---- */
 let sel=new Set(),clip=[];
+const finCtl=(attr,t)=>'<span class="fc"><button class="fpm" data-a="fdn" '+attr+' aria-label="Terminar antes">−</button><button class="fv" data-a="fv" '+attr+'>⏹ fin '+fmt(t,AJ.ms)+'</button><button class="fpm" data-a="fup" '+attr+' aria-label="Terminar después">+</button></span>';
+// escuchar el final: suena desde un poco antes y se pausa justo en el fin marcado
+let pararEn=null,pararT=0;
+function oirFin(t){if(!aud.src)return;clearInterval(pararT);pararEn=t;aud.currentTime=Math.max(0,t-1.5);aud.play().catch(()=>{});
+  pararT=setInterval(()=>{if(pararEn==null||aud.paused){clearInterval(pararT);return}if(aud.currentTime>=pararEn){aud.pause();pararEn=null;clearInterval(pararT)}},20)}
 function edRender(){
   if(!P)return;const L=$('eList');
   const tm=(attr,t)=>'<div class="tm"><button data-a="up" '+attr+' aria-label="Sumar">+</button><button class="tv'+(t==null?' sin':'')+'" data-a="tv" '+attr+' aria-label="Escribir el tiempo">'+(t==null?'--:--.--':fmt(t,AJ.ms))+'</button><button data-a="dn" '+attr+' aria-label="Restar">−</button></div>';
   L.innerHTML=P.lines.map((l,i)=>{
     const id='data-i="'+i+'"',sg=segs(l.text);
-    let h='<div class="er'+(sel.has(i)?' sel':'')+'" '+id+'>'+tm(id,l.t)+'<div class="tx" '+id+' data-a="tx">'+(l.text?esc(l.text):'<span class="vac">(renglón vacío)</span>')+(l.fin!=null?'<button class="fv" data-a="fv" '+id+'>⏹ termina '+fmt(l.fin,AJ.ms)+'</button>':'')+'</div><div class="ac">'+(l.text?'<button class="fnb" data-a="fn" '+id+' aria-label="Marcar dónde termina">⏹</button>':'')+'<button class="mk" data-a="mk" '+id+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+id+' aria-label="Reproducir desde aquí">▶</button><button class="mn" data-a="mn" '+id+' aria-label="Más opciones">⋮</button></div></div>';
+    let h='<div class="er'+(sel.has(i)?' sel':'')+'" '+id+'>'+tm(id,l.t)+'<div class="tx" '+id+' data-a="tx">'+(l.text?esc(l.text):'<span class="vac">(renglón vacío)</span>')+(l.fin!=null?finCtl(id,l.fin):'')+'</div><div class="ac">'+(l.text?'<button class="fnb" data-a="fn" '+id+' aria-label="Marcar dónde termina">⏹</button>':'')+'<button class="mk" data-a="mk" '+id+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+id+' aria-label="Reproducir desde aquí">▶</button><button class="mn" data-a="mn" '+id+' aria-label="Más opciones">⋮</button></div></div>';
     sg.forEach(([a,b],g)=>{const gid=id+' data-g="'+g+'"';
-      h+='<div class="er bg" '+gid+'>'+tm(gid,l.mk[g]??null)+'<div class="tx" '+gid+' data-a="gt">'+esc(sinPar(l.text.slice(a,b))||'…')+(l.mf&&l.mf[g]!=null?'<button class="fv" data-a="fv" '+gid+'>⏹ termina '+fmt(l.mf[g],AJ.ms)+'</button>':'')+'</div><div class="ac"><button class="fnb" data-a="fn" '+gid+' aria-label="Marcar dónde termina">⏹</button><button class="mk" data-a="mk" '+gid+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+gid+' aria-label="Reproducir desde aquí">▶</button><button class="mn" data-a="rm" '+gid+' aria-label="Quitar voz de fondo">✕</button></div></div>'});
+      h+='<div class="er bg" '+gid+'>'+tm(gid,l.mk[g]??null)+'<div class="tx" '+gid+' data-a="gt">'+esc(sinPar(l.text.slice(a,b))||'…')+(l.mf&&l.mf[g]!=null?finCtl(gid,l.mf[g]):'')+'</div><div class="ac"><button class="fnb" data-a="fn" '+gid+' aria-label="Marcar dónde termina">⏹</button><button class="mk" data-a="mk" '+gid+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+gid+' aria-label="Reproducir desde aquí">▶</button><button class="mn" data-a="rm" '+gid+' aria-label="Quitar voz de fondo">✕</button></div></div>'});
     if(l.text&&sinPar(l.text.replace(/\([^)]*\)?/g,'')))h+='<button class="addbg" data-a="add" '+id+'>+ Voz de fondo</button>';
     return h}).join('')+'<button class="addln" data-a="end">＋ Agregar versos al final</button>';
   edOn=-2;pintaSel();
@@ -459,10 +467,13 @@ $('eList').addEventListener('click',async e=>{
   const i=+b.dataset.i,l=P.lines[i],g=b.dataset.g!=null?+b.dataset.g:null;if(!l)return;
   if(a==='tx'||a==='gt')return;
   if(a==='fn'){if(sinCancion())return;const t=Math.round(ahora()*1000)/1000;if(g==null)l.fin=t;else{l.mf=l.mf||{};l.mf[g]=t}cambio();edRender();toast((g==null?'La frase':'La voz de fondo')+' termina en '+fmt(t,AJ.ms)+'.');return}
+  if(a==='fup'||a==='fdn'){const d=(a==='fup'?1:-1)*AJ.paso/1000;let t;
+    if(g==null){l.fin=Math.max(0,Math.round((l.fin+d)*1000)/1000);t=l.fin}else{l.mf[g]=Math.max(0,Math.round((l.mf[g]+d)*1000)/1000);t=l.mf[g]}
+    b.parentNode.querySelector('.fv').textContent='⏹ fin '+fmt(t,AJ.ms);cambio();oirFin(t);return}
   if(a==='fv'){const cur=g==null?l.fin:(l.mf||{})[g];const t=await pedirTiempo(cur,true);if(t==null)return;
     if(t<0){if(g==null)l.fin=null;else delete l.mf[g]}else if(g==null)l.fin=t;else{l.mf=l.mf||{};l.mf[g]=t}cambio();edRender();return}
   if(a==='tv'){const t=await pedirTiempo(g==null?l.t:(l.mk[g]??l.t));if(t==null)return;if(g==null)l.t=t;else l.mk[g]=t;cambio();edRender();return}
-  if(a==='pl'){if(sinCancion())return;const t=g==null?(l.t??tBase(i)):(l.mk[g]??l.t??tBase(i));aud.currentTime=Math.max(0,t-(AJ.ant?1:0));aud.play().catch(()=>{});return}
+  if(a==='pl'){if(sinCancion())return;pararEn=null;const t=g==null?(l.t??tBase(i)):(l.mk[g]??l.t??tBase(i));aud.currentTime=Math.max(0,t-(AJ.ant?1:0));aud.play().catch(()=>{});return}
   if(a==='mk'){if(sinCancion())return;const t=Math.round(ahora()*1000)/1000,sp=b.closest('.er').querySelector('.tv');
     if(g==null){l.t=t;cambio();sp.textContent=fmt(t,AJ.ms);sp.classList.remove('sin');flash(b.closest('.er'));
       if(AJ.sig){const nx=lineaEn(i+1);if(nx)nx.scrollIntoView({block:'center',behavior:'smooth'})}}
@@ -473,7 +484,7 @@ $('eList').addEventListener('click',async e=>{
     else{l.mk[g]=Math.max(0,Math.round(((l.mk[g]??l.t??tBase(i))+d)*1000)/1000);sp.textContent=fmt(l.mk[g],AJ.ms)}
     sp.classList.remove('sin');cambio();
     // se escucha desde el tiempo nuevo, como darle ▶ otra vez
-    if(aud.src){const t=g==null?l.t:l.mk[g];aud.currentTime=Math.max(0,t-(AJ.ant?1:0));aud.play().catch(()=>{})}
+    if(aud.src){pararEn=null;const t=g==null?l.t:l.mk[g];aud.currentTime=Math.max(0,t-(AJ.ant?1:0));aud.play().catch(()=>{})}
     return}
   if(a==='add'){agregarFondo(i);return}
   if(a==='rm'){quitarFondo(i,g);return}
@@ -546,7 +557,7 @@ $('pSong').onclick=()=>$('pFile').click();
 $('pFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!P)return;ponAudio(f,f.name);
   try{await dbPut('a',{blob:f,name:f.name},P.id)}catch{toast('La canción no se pudo guardar en la app; tendrás que elegirla otra vez la próxima.')}
   P.audioName=f.name;guardarPronto()};
-$('pPlay').onclick=()=>{if(sinCancion())return;aud.paused?aud.play().catch(()=>{}):aud.pause()};
+$('pPlay').onclick=()=>{if(sinCancion())return;pararEn=null;aud.paused?aud.play().catch(()=>{}):aud.pause()};
 $('pRw').onclick=()=>{aud.currentTime=Math.max(0,ahora()-5)};
 $('pFf').onclick=()=>{aud.currentTime=Math.min(aud.duration||0,ahora()+5)};
 $('pRate').onchange=e=>{aud.playbackRate=+e.target.value};
