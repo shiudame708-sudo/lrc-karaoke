@@ -961,6 +961,7 @@ $('sepGo').onclick=async()=>{
   if(!song){sepMsg('Carga primero la canción en el paso 1.');return}
   const M=SEPM[$('sepMod').value],cacheKey='voz:'+M.key+':'+song.name+':'+song.size;
   sepRun=true;$('sepGo').disabled=true;let lock=null,sess=null;const tIni=performance.now();
+  aud.pause();try{localStorage.setItem('lrc-separando','1')}catch{}
   try{lock=await navigator.wakeLock?.request('screen')}catch{}
   try{
     let hecha=null;try{hecha=await idb('readonly',st=>st.get(cacheKey))}catch{}
@@ -971,7 +972,8 @@ $('sepGo').onclick=async()=>{
       if(iaSess){try{await iaSess.release()}catch{}iaSess=null}
       ort.env.wasm.wasmPaths=new URL('./',location.href).href;ort.env.wasm.numThreads=HILOS;ort.env.wasm.proxy=false;
       sepMsg('Preparando el separador… (puede tardar uno o dos minutos)');await pause();
-      sess=await ort.InferenceSession.create(new Uint8Array(await mod.arrayBuffer()),{executionProviders:['wasm'],graphOptimizationLevel:'all'});mod=null;
+      // menos memoria: sin reservas grandes de ORT (en el celular, quedarse sin memoria cierra la app)
+      sess=await ort.InferenceSession.create(new Uint8Array(await mod.arrayBuffer()),{executionProviders:['wasm'],graphOptimizationLevel:'all',enableCpuMemArena:false,enableMemPattern:false,executionMode:'sequential'});mod=null;
       sepMsg('Leyendo la canción…');await pause();
       const ab=await song.arrayBuffer(),AC=window.AudioContext||window.webkitAudioContext,ac=new AC(),b=await ac.decodeAudioData(ab);ac.close&&ac.close();
       const oc=new OfflineAudioContext(2,Math.ceil(b.duration*44100),44100),sr=oc.createBufferSource();sr.buffer=b;sr.connect(oc.destination);sr.start();
@@ -996,9 +998,10 @@ $('sepGo').onclick=async()=>{
       :`Voz separada en ${Math.floor(sg/60)} min ${sg%60} s ✓. La IA la usará automáticamente: ya puedes tocar «Ubicar palabras con IA».`);
     $('sepDl').hidden=$('sepX').hidden=false;
   }catch(e){sepMsg('No se pudo separar: '+(e&&e.message?e.message:e)+(String(e).match(/memory|Memory|alloc/)?' (el celular se quedó sin memoria; prueba la opción «Más rápido»)':''))}
-  finally{if(sess){try{await sess.release()}catch{}}sepRun=false;$('sepGo').disabled=false;try{lock&&lock.release()}catch{}}
+  finally{try{localStorage.removeItem('lrc-separando')}catch{}if(sess){try{await sess.release()}catch{}}sepRun=false;$('sepGo').disabled=false;try{lock&&lock.release()}catch{}}
 };
 $('sepDl').onclick=()=>{if(vozSep)bajarBlob(vozSep.name,vozSep)};
+try{if(localStorage.getItem('lrc-separando')){localStorage.removeItem('lrc-separando');setTimeout(()=>sepMsg('La vez pasada el separador se quedó sin memoria y se cerró. Prueba con la otra opción del separador, cierra otras apps antes, o sepárala en Brave desde la página.'),500)}}catch{}
 $('sepX').onclick=()=>{vozSep=null;A=null;$('sepDl').hidden=$('sepX').hidden=true;sepMsg('Voz separada quitada.')};
 $('audIn').addEventListener('change',()=>{vozSep=null;$('sepDl').hidden=$('sepX').hidden=true;sepMsg('')});
 

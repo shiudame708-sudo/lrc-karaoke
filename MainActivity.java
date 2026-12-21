@@ -55,6 +55,16 @@ public class MainActivity extends Activity {
         w.setStatusBarColor(Color.parseColor("#1a0b1e"));
         w.setNavigationBarColor(Color.parseColor("#1a0b1e"));
 
+        crearWeb();
+        if (savedInstanceState != null) {
+            web.restoreState(savedInstanceState);
+        } else {
+            web.loadUrl(BASE + "editor.html");
+        }
+    }
+
+    /** Crea el WebView (también se usa para recuperarse si Android lo cierra por falta de memoria). */
+    private void crearWeb() {
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#120814"));
         setContentView(web);
@@ -73,12 +83,6 @@ public class MainActivity extends Activity {
         web.addJavascriptInterface(new Puente(), "AndroidLRC");
         web.setWebViewClient(new Cliente());
         web.setWebChromeClient(new Cromo());
-
-        if (savedInstanceState != null) {
-            web.restoreState(savedInstanceState);
-        } else {
-            web.loadUrl(BASE + "editor.html");
-        }
     }
 
     @Override
@@ -153,6 +157,24 @@ public class MainActivity extends Activity {
             } catch (IOException e) {
                 return vacio(404);
             }
+        }
+
+        @Override
+        public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+            // Si la página se queda sin memoria (por ejemplo separando la voz), Android la cierra.
+            // En vez de cerrar toda la app, se vuelve a abrir la misma página.
+            String url = view.getUrl();
+            if (view == web) {
+                web = null;
+            }
+            try {
+                view.destroy();
+            } catch (Exception ignored) {
+            }
+            crearWeb();
+            web.loadUrl(url != null && url.contains(HOST) ? url : BASE + "editor.html");
+            aviso(detail.didCrash() ? "La página falló y se volvió a abrir." : "Al celular se le acabó la memoria; la página se volvió a abrir.");
+            return true;
         }
 
         @Override
