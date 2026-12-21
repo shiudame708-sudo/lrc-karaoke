@@ -1,0 +1,62 @@
+# Arma el APK de LRC Karaoke con las páginas de este repo (editor.html, index.html, etc.)
+# y lo deja en Releases → "APK" con un enlace directo para el celular.
+name: Armar APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Armar el APK
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
+          PLAT=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)/android.jar
+          echo "Herramientas: $BT"
+          echo "Plataforma:   $PLAT"
+          for f in MainActivity.java AndroidManifest.xml llave-apk.txt editor.html index.html icon-192.png; do
+            [ -f "$f" ] || { echo "::error::Falta el archivo $f en el repositorio"; exit 1; }
+          done
+
+          rm -rf b && mkdir -p b/res/mipmap-xxxhdpi b/assets/web b/src/com/shiudame/lrckaraoke b/classes b/dex
+          for f in *.html *.js *.mjs *.wasm *.webmanifest *.png *.json; do
+            [ -f "$f" ] && cp "$f" b/assets/web/ || true
+          done
+          cp icon-192.png b/res/mipmap-xxxhdpi/ic_launcher.png
+          cp MainActivity.java b/src/com/shiudame/lrckaraoke/
+          cp AndroidManifest.xml b/
+
+          "$BT/aapt2" compile --dir b/res -o b/res.zip
+          "$BT/aapt2" link -o b/base.apk -I "$PLAT" --manifest b/AndroidManifest.xml -A b/assets \
+            --min-sdk-version 26 --target-sdk-version 34 \
+            --version-code "${{ github.run_number }}" --version-name "1.${{ github.run_number }}" \
+            b/res.zip
+          javac -encoding UTF-8 -source 8 -target 8 -bootclasspath "$PLAT" -d b/classes b/src/com/shiudame/lrckaraoke/MainActivity.java
+          "$BT/d8" --release --min-api 26 --lib "$PLAT" --output b/dex $(find b/classes -name '*.class')
+          cp b/base.apk b/unsigned.apk
+          (cd b/dex && zip -q ../unsigned.apk classes.dex)
+          "$BT/zipalign" -p -f 4 b/unsigned.apk b/aligned.apk
+          base64 -d llave-apk.txt > b/llave.jks
+          "$BT/apksigner" sign --ks b/llave.jks --ks-pass pass:lrckaraoke --key-pass pass:lrckaraoke \
+            --out LRC-Karaoke.apk b/aligned.apk
+          "$BT/apksigner" verify LRC-Karaoke.apk
+          ls -la LRC-Karaoke.apk
+
+      - name: Subir a Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view apk >/dev/null 2>&1 || gh release create apk --title "LRC Karaoke (APK)" \
+            --notes "Descarga LRC-Karaoke.apk desde el celular e instálalo. Se actualiza solo cada vez que subes cambios."
+          gh release upload apk LRC-Karaoke.apk --clobber
+          echo "Enlace directo: https://github.com/${{ github.repository }}/releases/download/apk/LRC-Karaoke.apk"
