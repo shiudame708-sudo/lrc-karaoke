@@ -422,9 +422,13 @@ $('eList').addEventListener('pointerdown',e=>{
   const x=e.clientX,y=e.clientY;clearTimeout(lp);
   lp=setTimeout(()=>{lpHecho=true;if(navigator.vibrate)navigator.vibrate(25);const i=+r.dataset.i;
     if(r.classList.contains('bg')){editarFondo(i,+r.dataset.g);return}
-    sel.has(i)?sel.delete(i):sel.add(i);pintaSel()},450);
-  const mv=ev=>{if(Math.abs(ev.clientX-x)>10||Math.abs(ev.clientY-y)>10){clearTimeout(lp);off()}},off=()=>{document.removeEventListener('pointermove',mv);document.removeEventListener('pointerup',up)},up=()=>{clearTimeout(lp);off()};
-  document.addEventListener('pointermove',mv);document.addEventListener('pointerup',up);
+    sel.has(i)?sel.delete(i):sel.add(i);pintaSel()},550);
+  // si el dedo se mueve, se desliza la lista o el sistema toma el gesto, no se selecciona nada
+  const sy=window.scrollY,cancela=()=>{clearTimeout(lp);off()};
+  const mv=ev=>{const p=ev.touches?ev.touches[0]:ev;if(Math.abs(p.clientX-x)>6||Math.abs(p.clientY-y)>6)cancela()};
+  const sc=()=>{if(Math.abs(window.scrollY-sy)>2)cancela()};
+  const off=()=>{document.removeEventListener('pointermove',mv);document.removeEventListener('touchmove',mv);document.removeEventListener('pointerup',cancela);document.removeEventListener('pointercancel',cancela);document.removeEventListener('touchend',cancela);window.removeEventListener('scroll',sc,true)};
+  document.addEventListener('pointermove',mv);document.addEventListener('touchmove',mv,{passive:true});document.addEventListener('pointerup',cancela);document.addEventListener('pointercancel',cancela);document.addEventListener('touchend',cancela);window.addEventListener('scroll',sc,true);
 });
 $('eList').addEventListener('contextmenu',e=>{if(e.target.closest('.er'))e.preventDefault()});
 $('eList').addEventListener('click',async e=>{
@@ -465,10 +469,11 @@ async function editarFondo(i,g){const l=P.lines[i],sg=segs(l.text)[g];if(!sg)ret
   const t=v.replace(/[()]/g,'').replace(/\s+/g,' ').trim();if(!t){quitarFondo(i,g);return}
   l.text=(l.text.slice(0,sg[0])+'('+t+')'+l.text.slice(sg[1])).replace(/\s+/g,' ').trim();cambio();edRender()}
 async function anadirVersos(pos){
-  const v=await pedirTexto('Añadir versos','Pon la letra a insertar (un verso por renglón):','',true);if(v==null)return;
-  const rs=v.replace(/\r/g,'').split('\n').map(x=>x.replace(/\s+/g,' ').trim());while(rs.length&&!rs[rs.length-1])rs.pop();while(rs.length&&!rs[0])rs.shift();if(!rs.length)return;
+  const v=await pedirTexto('Añadir versos','Pon la letra a insertar (un verso por renglón). Déjalo vacío para añadir un renglón vacío:','',true);if(v==null)return;
+  let rs=v.replace(/\r/g,'').split('\n').map(x=>x.replace(/\s+/g,' ').trim());while(rs.length&&!rs[rs.length-1])rs.pop();while(rs.length&&!rs[0])rs.shift();
+  if(!rs.length)rs=[''];  // sin texto = un renglón vacío
   P.lines.splice(pos,0,...rs.map(x=>({t:null,text:x,mk:{}})));limpiaSel();cambio();edRender();const r=lineaEn(pos);if(r)r.scrollIntoView({block:'center'});
-  toast(rs.length+(rs.length>1?' versos añadidos':' verso añadido')+' sin tiempo: márcalos con ⏱.')}
+  toast(rs.length===1&&!rs[0]?'Renglón vacío añadido: márcalo con ⏱.':rs.length+(rs.length>1?' versos añadidos':' verso añadido')+' sin tiempo: márcalos con ⏱.')}
 function menuLinea(i){
   const l=P.lines[i];
   menu(l.text||'(renglón vacío)',[
