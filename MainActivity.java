@@ -3,6 +3,9 @@ package com.shiudame.lrckaraoke;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.provider.DocumentsContract;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -28,6 +31,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 /**
  * App de LRC: muestra las páginas web del repo (editor.html e index.html) dentro de un WebView.
  * - Sirve los archivos desde assets/web en https://appassets.androidplatform.net/ con las cabeceras
@@ -40,6 +46,8 @@ public class MainActivity extends Activity {
     private static final String BASE = "https://" + HOST + "/";
     private static final int REQ_ABRIR = 1;
     private static final int REQ_GUARDAR = 2;
+    private static final int REQ_CARPETA = 3;
+    private String carpetaPedida;
 
     private WebView web;
     private ValueCallback<Uri[]> esperaArchivos;
@@ -272,6 +280,21 @@ public class MainActivity extends Activity {
             }
             esperaArchivos.onReceiveValue(r);
             esperaArchivos = null;
+        } else if (req == REQ_CARPETA) {
+            String tipo = carpetaPedida == null ? "src" : carpetaPedida;
+            String nombre = "";
+            if (res == RESULT_OK && data != null && data.getData() != null) {
+                Uri arbol = data.getData();
+                try {
+                    getContentResolver().takePersistableUriPermission(arbol,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                    prefs().edit().putString("dir_" + tipo, arbol.toString()).apply();
+                    nombre = nombreCarpeta(tipo);
+                } catch (Exception e) {
+                    aviso("No pude usar esa carpeta: " + e.getMessage());
+                }
+            }
+            web.evaluateJavascript("window.__androidFolder&&window.__androidFolder(" + jsTexto(tipo) + "," + jsTexto(nombre) + ")", null);
         } else if (req == REQ_GUARDAR) {
             boolean ok = false;
             if (res == RESULT_OK && data != null && data.getData() != null && porGuardar != null) {
@@ -309,6 +332,60 @@ public class MainActivity extends Activity {
                 Toast.makeText(MainActivity.this, t, Toast.LENGTH_LONG).show();
             }
         });
+    }
+
+    /* ---------------- carpetas elegidas en Ajustes ---------------- */
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences("lrc", MODE_PRIVATE);
+    }
+
+    private Uri arbol(String tipo) {
+        String u = prefs().getString("dir_" + tipo, null);
+        return u == null ? null : Uri.parse(u);
+    }
+
+    private Uri carpetaDoc(Uri arbol) {
+        return DocumentsContract.buildDocumentUriUsingTree(arbol, DocumentsContract.getTreeDocumentId(arbol));
+    }
+
+    private String nombreCarpeta(String tipo) {
+        Uri a = arbol(tipo);
+        if (a == null) return "";
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(carpetaDoc(a), new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null);
+            if (c != null && c.moveToFirst()) return c.getString(0);
+        } catch (Exception e) {
+            return "";
+        } finally {
+            if (c != null) c.close();
+        }
+        return "";
+    }
+
+    /** Busca un archivo por nombre dentro de la carpeta; devuelve su id o null. */
+    private String buscarEn(Uri a, String nombre) {
+        Uri hijos = DocumentsContract.buildChildDocumentsUriUsingTree(a, DocumentsContract.getTreeDocumentId(a));
+        Cursor c = null;
+        try {
+            c = getContentResolver().query(hijos, new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID, DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null);
+            while (c != null && c.moveToNext()) {
+                if (nombre.equals(c.getString(1))) return c.getString(0);
+            }
+        } finally {
+            if (c != null) c.close();
+        }
+        return null;
+    }
+
+    private static byte[] leerTodo(InputStream in) throws IOException {
+        ByteArrayOutputStream b = new ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+        in.close();
+        return b.toByteArray();
     }
 
     /* ---------------- guardar archivos desde la página ---------------- */
@@ -352,6 +429,121 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean isApp() {
             return true;
+        }
+
+        /** Abre el selector de carpetas del sistema. tipo: "src" (de dónde se leen) o "dst" (dónde se guardan). */
+        @JavascriptInterface
+        public void pickFolder(final String tipo) {
+            runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    carpetaPedida = tipo;
+                    Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
+                    i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION | Intent.FLAG_GRANT_PREFIX_URI_PERMISSION);
+                    try {
+                        startActivityForResult(i, REQ_CARPETA);
+                    } catch (ActivityNotFoundException e) {
+                        aviso("Este teléfono no deja elegir carpetas.");
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public String folderName(String tipo) {
+            return nombreCarpeta(tipo);
+        }
+
+        @JavascriptInterface
+        public void forgetFolder(String tipo) {
+            Uri a = arbol(tipo);
+            if (a != null) {
+                try {
+                    getContentResolver().releasePersistableUriPermission(a,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                } catch (Exception ignored) {
+                }
+            }
+            prefs().edit().remove("dir_" + tipo).apply();
+        }
+
+        /** Lista los .lrc y .txt de la carpeta: [{id,name,mod,size}] */
+        @JavascriptInterface
+        public String listFolder(String tipo) {
+            Uri a = arbol(tipo);
+            JSONArray r = new JSONArray();
+            if (a == null) return r.toString();
+            Uri hijos = DocumentsContract.buildChildDocumentsUriUsingTree(a, DocumentsContract.getTreeDocumentId(a));
+            Cursor c = null;
+            try {
+                c = getContentResolver().query(hijos, new String[]{
+                        DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                        DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                        DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                        DocumentsContract.Document.COLUMN_SIZE}, null, null, null);
+                while (c != null && c.moveToNext()) {
+                    String n = c.getString(1);
+                    if (n == null) continue;
+                    String l = n.toLowerCase();
+                    if (!l.endsWith(".lrc") && !l.endsWith(".txt")) continue;
+                    JSONObject o = new JSONObject();
+                    o.put("id", c.getString(0));
+                    o.put("name", n);
+                    o.put("mod", c.isNull(2) ? 0 : c.getLong(2));
+                    o.put("size", c.isNull(3) ? 0 : c.getLong(3));
+                    r.put(o);
+                }
+            } catch (Exception e) {
+                return "{\"error\":" + JSONObject.quote(String.valueOf(e.getMessage())) + "}";
+            } finally {
+                if (c != null) c.close();
+            }
+            return r.toString();
+        }
+
+        @JavascriptInterface
+        public String readFromFolder(String tipo, String id) {
+            Uri a = arbol(tipo);
+            if (a == null) return null;
+            try {
+                InputStream in = getContentResolver().openInputStream(DocumentsContract.buildDocumentUriUsingTree(a, id));
+                if (in == null) return null;
+                return new String(leerTodo(in), "UTF-8");
+            } catch (Exception e) {
+                return null;
+            }
+        }
+
+        /** Escribe (o reemplaza) un archivo de texto en la carpeta. Devuelve el nombre final o "" si falló. */
+        @JavascriptInterface
+        public String writeToFolder(String tipo, String nombre, String texto) {
+            Uri a = arbol(tipo);
+            if (a == null) return "";
+            try {
+                String id = buscarEn(a, nombre);
+                Uri doc;
+                if (id != null) {
+                    doc = DocumentsContract.buildDocumentUriUsingTree(a, id);
+                } else {
+                    doc = DocumentsContract.createDocument(getContentResolver(), carpetaDoc(a), "application/octet-stream", nombre);
+                }
+                if (doc == null) return "";
+                OutputStream out = getContentResolver().openOutputStream(doc, "wt");
+                if (out == null) return "";
+                out.write(texto.getBytes("UTF-8"));
+                out.close();
+                Cursor c = getContentResolver().query(doc, new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME}, null, null, null);
+                String fin = nombre;
+                if (c != null) {
+                    if (c.moveToFirst()) fin = c.getString(0);
+                    c.close();
+                }
+                return fin;
+            } catch (Exception e) {
+                aviso("No pude guardar en la carpeta: " + e.getMessage());
+                return "";
+            }
         }
     }
 }

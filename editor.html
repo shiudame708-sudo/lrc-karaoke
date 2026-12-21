@@ -106,6 +106,10 @@ header.bar button{min-width:44px;padding:0 10px;background:none;border-color:tra
 .sw:last-child{border-bottom:0}
 .sw input[type=checkbox]{width:24px;height:24px;accent-color:var(--acc);margin-top:2px;flex:none}
 .sw select{min-height:44px;border-radius:12px;border:1px solid #4a2a52;background:var(--card2);padding:0 8px}
+.dname{display:inline-block;margin-top:6px;font-weight:700;color:var(--sup2)}
+.dbt{display:flex;flex-direction:column;gap:6px}
+.hsec{margin:16px 2px 8px;font-size:14px;color:var(--mut);font-weight:700;display:flex;align-items:center;gap:8px}
+.hsec button{min-height:34px;padding:0 10px;font-size:13px;margin-left:auto}
 #toast{position:fixed;left:50%;bottom:180px;transform:translateX(-50%);z-index:60;background:#000c;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;max-width:90vw;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s}
 #toast.on{opacity:1}
 pre.prev{white-space:pre-wrap;background:#0c050e;border:1px solid var(--line);border-radius:12px;padding:10px;font:12.5px/1.5 ui-monospace,monospace;color:var(--mut);max-height:40vh;overflow:auto;margin:0}
@@ -123,6 +127,7 @@ pre.prev{white-space:pre-wrap;background:#0c050e;border:1px solid var(--line);bo
 <button id="hOpen">Abrir .lrc</button>
 </div>
 <input id="hBus" class="search" type="search" placeholder="Buscar en mis letras" aria-label="Buscar">
+<div id="hDir" hidden><div class="hsec"><span id="hDirT">📁 Carpeta</span><button id="hDirR">↻ Actualizar</button></div><div id="hDirL"></div><div class="hsec">En la app</div></div>
 <div id="hList"></div>
 <p class="muted">Tus letras se guardan solas en la app mientras las editas. Para tener el archivo .lrc, ábrela y toca ✓ → Guardar.</p>
 </div>
@@ -172,6 +177,7 @@ pre.prev{white-space:pre-wrap;background:#0c050e;border:1px solid var(--line);bo
 <div class="toprow" style="margin:0"><button id="fNomA">Igual a la canción</button><button id="fNomT">Artista - Título</button></div>
 </div>
 <button id="fSave" class="pri big">Guardar .lrc</button>
+<p id="fDonde" class="muted" style="margin:6px 2px 0"></p>
 <button id="fCopy" class="big">Copiar el contenido</button>
 <button id="fKar" class="big" style="border-color:var(--sup);color:var(--sup2)">Ponerle movimiento palabra por palabra →</button>
 <div id="fAviso" class="card" hidden style="border-color:#ff7aa8"><p id="fAvisoT" style="margin:0 0 10px"></p><button id="fOrd">Ordenar por tiempo</button></div>
@@ -190,6 +196,14 @@ pre.prev{white-space:pre-wrap;background:#0c050e;border:1px solid var(--line);bo
 <label class="sw"><input type="checkbox" id="aEsp"><span><b>Guardar la letra con un espacio al principio</b><br><span class="muted">[00:15.29] Hola en vez de [00:15.29]Hola. Solo es estética.</span></span></label>
 <label class="sw"><input type="checkbox" id="aSig" checked><span><b>Bajar a la siguiente línea al marcar</b><br><span class="muted">Después de tocar ⏱, la lista se mueve sola a la que sigue.</span></span></label>
 <label class="sw"><input type="checkbox" id="aAnt"><span><b>▶ empieza 1 segundo antes</b><br><span class="muted">Para escuchar la entrada de la línea con un poco de margen.</span></span></label>
+</div>
+<div class="card">
+<h2 style="margin:0 0 4px;font-size:17px">Carpetas</h2>
+<p id="dirNo" class="muted" hidden>Esto solo funciona en la app instalada (APK). En el navegador, usa «Abrir .lrc» y los archivos se descargan normal.</p>
+<div id="dirSi">
+<div class="sw"><span style="flex:1"><b>De dónde saco las letras</b><br><span class="muted">Sus .lrc y .txt aparecen en el inicio para editarlos.</span><br><span id="dSrc" class="dname">Sin elegir</span></span><span class="dbt"><button id="dSrcB">Elegir</button><button id="dSrcX" class="ghost" aria-label="Quitar carpeta de letras">✕</button></span></div>
+<div class="sw"><span style="flex:1"><b>Dónde guardo</b><br><span class="muted">Ahí se guarda directo al tocar «Guardar .lrc», en el editor y en el karaoke. Si ya existe un archivo con ese nombre, se reemplaza.</span><br><span id="dDst" class="dname">Sin elegir</span></span><span class="dbt"><button id="dDstB">Elegir</button><button id="dDstX" class="ghost" aria-label="Quitar carpeta de guardado">✕</button></span></div>
+</div>
 </div>
 </div>
 </section>
@@ -293,7 +307,46 @@ function ponAudio(blob,name){
 }
 
 /* ---------- Mis letras ---------- */
+/* ---------- carpetas (solo en el APK) ---------- */
+const APK=!!(window.AndroidLRC&&AndroidLRC.listFolder);
+const carpeta=t=>APK?(AndroidLRC.folderName(t)||''):'';
+function pintaDirs(){
+  $('dirNo').hidden=APK;$('dirSi').hidden=!APK;if(!APK)return;
+  const s=carpeta('src'),d=carpeta('dst');
+  $('dSrc').textContent=s?'📁 '+s:'Sin elegir';$('dDst').textContent=d?'📁 '+d:'Sin elegir';$('dSrcX').hidden=!s;$('dDstX').hidden=!d;
+}
+window.__androidFolder=(t,n)=>{pintaDirs();if(n)toast('Carpeta elegida: '+n);if(t==='src')pintaHome()};
+$('dSrcB').onclick=()=>AndroidLRC.pickFolder('src');$('dDstB').onclick=()=>AndroidLRC.pickFolder('dst');
+$('dSrcX').onclick=()=>{AndroidLRC.forgetFolder('src');pintaDirs()};$('dDstX').onclick=()=>{AndroidLRC.forgetFolder('dst');pintaDirs()};
+pintaDirs();
+let dirFiles=[];
+async function pintaDir(q){
+  const nom=carpeta('src');$('hDir').hidden=!nom;if(!nom)return;
+  $('hDirT').textContent='📁 '+nom;
+  let r=[];try{r=JSON.parse(AndroidLRC.listFolder('src')||'[]')}catch{}
+  if(r&&r.error){$('hDirL').innerHTML='<p class="muted">No pude leer la carpeta: '+esc(r.error)+'. Elígela otra vez en Ajustes.</p>';return}
+  dirFiles=r.sort((a,b)=>a.name.localeCompare(b.name,'es',{numeric:true}));
+  const ps=await dbAll('p').catch(()=>[]),porSrc={};ps.forEach(p=>{if(p.src)porSrc[p.src]=p});
+  const ls=q?dirFiles.filter(f=>f.name.toLowerCase().includes(q)):dirFiles;
+  $('hDirL').innerHTML=ls.length?ls.map((f,k)=>{const p=porSrc[f.name],enApp=p&&(p.updated||0)>(p.imp||0)+1500;
+    return '<div class="pcard"><div><b>'+esc(f.name.replace(/\.(lrc|txt)$/i,''))+'</b><span class="muted">'+esc(f.name.split('.').pop().toUpperCase())+' · '+new Date(f.mod||0).toLocaleDateString()+(enApp?' · tienes cambios en la app':'')+'</span></div><button class="pri" data-df="'+esc(f.name)+'">Editar</button><span></span></div>'}).join('')
+    :'<p class="muted">'+(q?'Nada con ese nombre en la carpeta.':'No hay archivos .lrc ni .txt en esta carpeta.')+'</p>';
+}
+$('hDirR').onclick=()=>pintaHome();
+$('hDirL').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-df]');if(!b)return;const f=dirFiles.find(x=>x.name===b.dataset.df);if(!f)return;
+  const ps=await dbAll('p').catch(()=>[]),p=ps.find(x=>x.src===f.name);
+  // si en la app hay cambios más nuevos que el archivo, se abren esos; si no, se lee el archivo
+  if(p&&((p.updated||0)>(p.imp||0)+1500||(f.mod||0)<=(p.srcMod||0))){abrir(p.id);return}
+  const txt=AndroidLRC.readFromFolder('src',f.id);if(txt==null){toast('No pude leer ese archivo.');return}
+  let {meta,lines}=leerLRC(txt);
+  if(!lines.length){const rs=txt.replace(/\r/g,'').split('\n').map(x=>x.replace(/\s+/g,' ').trim());while(rs.length&&!rs[rs.length-1])rs.pop();while(rs.length&&!rs[0])rs.shift();lines=rs.map(x=>({t:0,text:x,mk:{}}))}
+  if(!lines.length){toast('Ese archivo está vacío.');return}
+  const np={id:p?p.id:nuevoId(),name:f.name.replace(/\.(lrc|txt)$/i,''),src:f.name,fileName:f.name.replace(/\.(lrc|txt)$/i,''),meta,lines,updated:Date.now(),imp:Date.now(),srcMod:f.mod||0,audioName:p&&p.audioName};
+  await dbPut('p',np);abrir(np.id);
+});
 async function pintaHome(){
+  pintaDir($('hBus').value.trim().toLowerCase());
   let ps=[];try{ps=await dbAll('p')}catch(e){$('hList').innerHTML='<p class="empty">No pude abrir el almacenamiento de la app.</p>';return}
   const q=$('hBus').value.trim().toLowerCase();
   ps.sort((a,b)=>(b.updated||0)-(a.updated||0));
@@ -487,7 +540,7 @@ setInterval(()=>{
 /* ---------- Finalización ---------- */
 const FM=[['fTi','ti'],['fAl','al'],['fAr','ar'],['fAu','au'],['fBy','by']];
 function nombreDef(){return (P.fileName||P.name||'letra').replace(/\.(lrc|txt)$/i,'')}
-function pintaFin(){if(!P)return;const m=P.meta||{};FM.forEach(([id,k])=>$(id).value=m[k]||'');$('fMeta').checked=!!P.conMeta;$('fNom').value=nombreDef();$('fNomA').disabled=!P.audioName;prev()}
+function pintaFin(){if(!P)return;$('fDonde').textContent=APK?(carpeta('dst')?'Se guarda en 📁 '+carpeta('dst')+' (cámbiala en Ajustes).':'Te va a preguntar dónde guardarlo. Puedes fijar una carpeta en Ajustes.'):'';const m=P.meta||{};FM.forEach(([id,k])=>$(id).value=m[k]||'');$('fMeta').checked=!!P.conMeta;$('fNom').value=nombreDef();$('fNomA').disabled=!P.audioName;prev()}
 function leeFin(){P.meta=P.meta||{};FM.forEach(([id,k])=>{const v=$(id).value.trim();if(v)P.meta[k]=v;else delete P.meta[k]});P.conMeta=$('fMeta').checked;P.fileName=$('fNom').value.trim()||P.name;guardarPronto()}
 function prev(){$('fPrev').textContent=escribirLRC(P,$('fMeta').checked);
   let cero=0,sin=0,desorden=false,prevT=-1;P.lines.forEach((l,i)=>{if(l.t==null){sin++;return}if(i>0&&l.t===0)cero++;if(l.t<prevT)desorden=true;prevT=l.t});
@@ -510,6 +563,10 @@ $('fKar').onclick=async()=>{
 
 /* ---------- guardar archivos (navegador o APK) ---------- */
 async function guardarArchivo(nombre,blob){
+  if(APK&&carpeta('dst')&&/\.(lrc|txt)$/i.test(nombre)){
+    const fin=AndroidLRC.writeToFolder('dst',nombre,await blob.text());
+    if(fin){toast('Guardado en 📁 '+carpeta('dst')+': '+fin);return}
+  }
   if(window.AndroidLRC&&AndroidLRC.saveBegin){
     const buf=new Uint8Array(await blob.arrayBuffer());AndroidLRC.saveBegin(nombre,blob.type||'application/octet-stream');
     for(let i=0;i<buf.length;i+=1<<19){let s='';const c=buf.subarray(i,i+(1<<19));for(let j=0;j<c.length;j+=0x8000)s+=String.fromCharCode.apply(null,c.subarray(j,j+0x8000));AndroidLRC.saveChunk(btoa(s))}

@@ -1012,6 +1012,11 @@ $('cp').onclick=async()=>{
 let dls=null;
 // guarda un archivo: dentro del APK usa el puente nativo (elige carpeta), en el navegador descarga normal
 async function bajarBlob(nom,blob){
+  // en la app, si elegiste «Dónde guardo» en Ajustes del editor, el .lrc va directo ahí
+  if(window.AndroidLRC&&AndroidLRC.writeToFolder&&AndroidLRC.folderName('dst')&&/\.(lrc|txt)$/i.test(nom)){
+    const fin=AndroidLRC.writeToFolder('dst',nom,await blob.text());
+    if(fin){$('msg').textContent='Guardado en 📁 '+AndroidLRC.folderName('dst')+': '+fin;return}
+  }
   if(window.AndroidLRC&&AndroidLRC.saveBegin){
     const buf=new Uint8Array(await blob.arrayBuffer());AndroidLRC.saveBegin(nom,blob.type||'application/octet-stream');
     for(let i=0;i<buf.length;i+=1<<19){let s='';const c=buf.subarray(i,i+(1<<19));for(let j=0;j<c.length;j+=0x8000)s+=String.fromCharCode.apply(null,c.subarray(j,j+0x8000));AndroidLRC.saveChunk(btoa(s))}
