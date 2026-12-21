@@ -62,6 +62,8 @@ header.bar button{min-width:44px;padding:0 10px;background:none;border-color:tra
 .addln{display:block;width:calc(100% - 16px);margin:14px 8px;border-style:dashed;background:none;color:var(--mut)}
 #eList .tx{grid-area:tx;padding:6px;font-weight:600;line-height:1.3;border-radius:8px;cursor:pointer;user-select:none;-webkit-user-select:none;overflow-wrap:anywhere}
 #eList .er.bg .tx{font-weight:500}
+.fv{display:block;min-height:28px;margin-top:4px;padding:0 10px;font:600 12.5px ui-monospace,monospace;color:#7fe3d0;background:#103a35;border:1px solid #1f6b60;border-radius:9px}
+.ac .fnb{width:40px;font-size:16px;color:#7fe3d0;background:#103a35;border-color:#1f6b60}
 .vac{color:#7d6484;font-weight:500}
 .er.sel{background:#3b1f46!important;outline:2px solid var(--sup);outline-offset:-2px}
 .tm .tv{min-height:30px;width:auto;padding:0 2px;white-space:nowrap;letter-spacing:-.3px;background:none;border:0;font:600 14px ui-monospace,monospace}
@@ -258,15 +260,24 @@ function leerLRC(text){
     if(/^\[[a-z#]+:/i.test(r))continue;
     const lead=r.match(/^(?:\s*\[\d+:\d+(?:[.:]\d+)?\])+/);
     if(!lead){if(r&&!/^\[/.test(r)&&out.length)out.push({t:null,text:r.replace(/\s+/g,' '),mk:{}});continue}
-    const mk={};
-    let body=r.slice(lead[0].length).replace(/[\[{](\d+):(\d+(?:[.:]\d+)?)[\]}]\s*(?=\()/g,(m,a,b,o,str)=>{mk[(str.slice(0,o).match(/\(/g)||[]).length]=tsec(a,b);return ' '});
+    const mk={},mf={};let fin=null;
+    // {~mm:ss.xx}: justo después de ")" = fin de esa voz de fondo; en otro lugar = fin de la frase principal
+    let rest=r.slice(lead[0].length).replace(/\)\s*\{~(\d+):(\d+(?:[.:]\d+)?)\}/g,(m,a,b,o,str)=>{mf[(str.slice(0,o+1).match(/\(/g)||[]).length-1]=tsec(a,b);return ')'})
+      .replace(/\{~(\d+):(\d+(?:[.:]\d+)?)\}/g,(m,a,b)=>{fin=tsec(a,b);return ' '});
+    let body=rest.replace(/[\[{](\d+):(\d+(?:[.:]\d+)?)[\]}]\s*(?=\()/g,(m,a,b,o,str)=>{mk[(str.slice(0,o).match(/\(/g)||[]).length]=tsec(a,b);return ' '});
     body=body.replace(/[\[{]\d+:\d+(?:[.:]\d+)?[\]}]/g,' ').replace(/<\d+:\d+(?:[.:]\d+)?>/g,'').replace(/\u200b/g,'').replace(/\s+/g,' ').trim();
-    for(const m of lead[0].matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g))out.push({t:tsec(m[1],m[2]),text:body,mk:{...mk}});
+    for(const m of lead[0].matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g))out.push({t:tsec(m[1],m[2]),text:body,mk:{...mk},mf:{...mf},fin});
   }
   if(out.every(l=>l.t!=null))out.sort((a,b)=>a.t-b.t);
   return {meta,lines:out};
 }
-function textoConMarcas(l){let t=l.text;const sg=segs(t);for(let g=sg.length-1;g>=0;g--)if(l.mk&&l.mk[g]!=null)t=t.slice(0,sg[g][0])+'{'+fmt(l.mk[g],AJ.ms)+'} '+t.slice(sg[g][0]);return t}
+function textoConMarcas(l){
+  let t=l.text;const sg=segs(t),ops=[];
+  sg.forEach(([a,b],g)=>{if(l.mk&&l.mk[g]!=null)ops.push([a,0,'{'+fmt(l.mk[g],AJ.ms)+'} ']);if(l.mf&&l.mf[g]!=null)ops.push([b,0,' {~'+fmt(l.mf[g],AJ.ms)+'}'])});
+  // fin de la frase principal: al final, o antes del primer paréntesis si la línea termina en paréntesis
+  if(l.fin!=null&&t){const p=sg.length&&t.trim().endsWith(')')?sg[0][0]:t.length;ops.push([p,1,(p===t.length?' ':'')+'{~'+fmt(l.fin,AJ.ms)+'} '])}
+  ops.sort((x,y)=>y[0]-x[0]||x[1]-y[1]).forEach(([p,,s])=>{t=t.slice(0,p)+s+t.slice(p)});
+  return t.replace(/\s+/g,' ').trim()}
 function escribirLRC(p,conMeta){
   const o=[];
   if(conMeta){const m=p.meta||{};[['ti','ti'],['al','al'],['ar','ar'],['au','au'],['by','by']].forEach(([k])=>{if(m[k])o.push('['+k+':'+m[k]+']')})}
@@ -403,9 +414,9 @@ function edRender(){
   const tm=(attr,t)=>'<div class="tm"><button data-a="up" '+attr+' aria-label="Sumar">+</button><button class="tv'+(t==null?' sin':'')+'" data-a="tv" '+attr+' aria-label="Escribir el tiempo">'+(t==null?'--:--.--':fmt(t,AJ.ms))+'</button><button data-a="dn" '+attr+' aria-label="Restar">−</button></div>';
   L.innerHTML=P.lines.map((l,i)=>{
     const id='data-i="'+i+'"',sg=segs(l.text);
-    let h='<div class="er'+(sel.has(i)?' sel':'')+'" '+id+'>'+tm(id,l.t)+'<div class="tx" '+id+' data-a="tx">'+(l.text?esc(l.text):'<span class="vac">(renglón vacío)</span>')+'</div><div class="ac"><button class="mk" data-a="mk" '+id+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+id+' aria-label="Reproducir desde aquí">▶</button><button class="mn" data-a="mn" '+id+' aria-label="Más opciones">⋮</button></div></div>';
+    let h='<div class="er'+(sel.has(i)?' sel':'')+'" '+id+'>'+tm(id,l.t)+'<div class="tx" '+id+' data-a="tx">'+(l.text?esc(l.text):'<span class="vac">(renglón vacío)</span>')+(l.fin!=null?'<button class="fv" data-a="fv" '+id+'>⏹ termina '+fmt(l.fin,AJ.ms)+'</button>':'')+'</div><div class="ac">'+(l.text?'<button class="fnb" data-a="fn" '+id+' aria-label="Marcar dónde termina">⏹</button>':'')+'<button class="mk" data-a="mk" '+id+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+id+' aria-label="Reproducir desde aquí">▶</button><button class="mn" data-a="mn" '+id+' aria-label="Más opciones">⋮</button></div></div>';
     sg.forEach(([a,b],g)=>{const gid=id+' data-g="'+g+'"';
-      h+='<div class="er bg" '+gid+'>'+tm(gid,l.mk[g]??null)+'<div class="tx" '+gid+' data-a="gt">'+esc(sinPar(l.text.slice(a,b))||'…')+'</div><div class="ac"><button class="mk" data-a="mk" '+gid+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+gid+' aria-label="Reproducir desde aquí">▶</button><button class="mn" data-a="rm" '+gid+' aria-label="Quitar voz de fondo">✕</button></div></div>'});
+      h+='<div class="er bg" '+gid+'>'+tm(gid,l.mk[g]??null)+'<div class="tx" '+gid+' data-a="gt">'+esc(sinPar(l.text.slice(a,b))||'…')+(l.mf&&l.mf[g]!=null?'<button class="fv" data-a="fv" '+gid+'>⏹ termina '+fmt(l.mf[g],AJ.ms)+'</button>':'')+'</div><div class="ac"><button class="fnb" data-a="fn" '+gid+' aria-label="Marcar dónde termina">⏹</button><button class="mk" data-a="mk" '+gid+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+gid+' aria-label="Reproducir desde aquí">▶</button><button class="mn" data-a="rm" '+gid+' aria-label="Quitar voz de fondo">✕</button></div></div>'});
     if(l.text&&sinPar(l.text.replace(/\([^)]*\)?/g,'')))h+='<button class="addbg" data-a="add" '+id+'>+ Voz de fondo</button>';
     return h}).join('')+'<button class="addln" data-a="end">＋ Agregar versos al final</button>';
   edOn=-2;pintaSel();
@@ -447,6 +458,9 @@ $('eList').addEventListener('click',async e=>{
   if(a==='end'){anadirVersos(P.lines.length);return}
   const i=+b.dataset.i,l=P.lines[i],g=b.dataset.g!=null?+b.dataset.g:null;if(!l)return;
   if(a==='tx'||a==='gt')return;
+  if(a==='fn'){if(sinCancion())return;const t=Math.round(ahora()*1000)/1000;if(g==null)l.fin=t;else{l.mf=l.mf||{};l.mf[g]=t}cambio();edRender();toast((g==null?'La frase':'La voz de fondo')+' termina en '+fmt(t,AJ.ms)+'.');return}
+  if(a==='fv'){const cur=g==null?l.fin:(l.mf||{})[g];const t=await pedirTiempo(cur,true);if(t==null)return;
+    if(t<0){if(g==null)l.fin=null;else delete l.mf[g]}else if(g==null)l.fin=t;else{l.mf=l.mf||{};l.mf[g]=t}cambio();edRender();return}
   if(a==='tv'){const t=await pedirTiempo(g==null?l.t:(l.mk[g]??l.t));if(t==null)return;if(g==null)l.t=t;else l.mk[g]=t;cambio();edRender();return}
   if(a==='pl'){if(sinCancion())return;const t=g==null?(l.t??tBase(i)):(l.mk[g]??l.t??tBase(i));aud.currentTime=Math.max(0,t-(AJ.ant?1:0));aud.play().catch(()=>{});return}
   if(a==='mk'){if(sinCancion())return;const t=Math.round(ahora()*1000)/1000,sp=b.closest('.er').querySelector('.tv');
@@ -468,9 +482,9 @@ $('eList').addEventListener('click',async e=>{
 async function agregarFondo(i){const l=P.lines[i];const v=await pedirTexto('Voz de fondo','Lo que se canta encima de esta línea:','',false);if(v==null)return;const t=v.replace(/[()]/g,'').replace(/\s+/g,' ').trim();if(!t)return;
   l.text=(l.text+' ('+t+')').trim();cambio();edRender();toast('Ahora márcala con ⏱ cuando entre.')}
 function quitarFondo(i,g){const l=P.lines[i],sg=segs(l.text)[g];if(!sg)return;l.text=(l.text.slice(0,sg[0])+l.text.slice(sg[1])).replace(/\s+/g,' ').trim();
-  const mk={};Object.keys(l.mk).forEach(k=>{k=+k;if(k<g)mk[k]=l.mk[k];else if(k>g)mk[k-1]=l.mk[k]});l.mk=mk;cambio();edRender()}
+  const mv=o=>{const r={};Object.keys(o||{}).forEach(k=>{k=+k;if(k<g)r[k]=o[k];else if(k>g)r[k-1]=o[k]});return r};l.mk=mv(l.mk);l.mf=mv(l.mf);cambio();edRender()}
 async function editarTexto(i){const l=P.lines[i];const v=await pedirTexto('Modificar la letra','',l.text,false);if(v==null)return;
-  l.text=v.replace(/\s+/g,' ').trim();const n=segs(l.text).length;Object.keys(l.mk).forEach(k=>{if(+k>=n)delete l.mk[k]});cambio();edRender()}
+  l.text=v.replace(/\s+/g,' ').trim();const n=segs(l.text).length;[l.mk,l.mf||{}].forEach(o=>Object.keys(o).forEach(k=>{if(+k>=n)delete o[k]}));if(!l.text)l.fin=null;cambio();edRender()}
 async function editarFondo(i,g){const l=P.lines[i],sg=segs(l.text)[g];if(!sg)return;const v=await pedirTexto('Modificar la voz de fondo','',sinPar(l.text.slice(sg[0],sg[1])),false);if(v==null)return;
   const t=v.replace(/[()]/g,'').replace(/\s+/g,' ').trim();if(!t){quitarFondo(i,g);return}
   l.text=(l.text.slice(0,sg[0])+'('+t+')'+l.text.slice(sg[1])).replace(/\s+/g,' ').trim();cambio();edRender()}
@@ -498,13 +512,13 @@ const elegidos=()=>[...sel].sort((a,b)=>a-b);
 $('sMult').onclick=async()=>{
   let d=0;const paso=AJ.paso/1000,txt=()=>(d<0?'−':'+')+fmt(Math.abs(d),AJ.ms);
   const ok=await dialogo('Edición múltiple','<p class="muted" style="margin:0 0 10px">Mover el tiempo de los '+sel.size+' versos seleccionados</p><div class="mult"><button data-d="1">+</button><b id="dMv">'+txt()+'</b><button data-d="-1">−</button></div>',['Anular','Ajustar'],box=>{box.querySelectorAll('[data-d]').forEach(b=>b.onclick=()=>{d=Math.round((d+(+b.dataset.d)*paso)*1000)/1000;box.querySelector('#dMv').textContent=txt()})});
-  if(ok!==1||!d)return;elegidos().forEach(i=>{const l=P.lines[i];if(l.t!=null)l.t=Math.max(0,Math.round((l.t+d)*1000)/1000);Object.keys(l.mk).forEach(k=>{l.mk[k]=Math.max(0,Math.round((l.mk[k]+d)*1000)/1000)})});
+  if(ok!==1||!d)return;elegidos().forEach(i=>{const l=P.lines[i];if(l.t!=null)l.t=Math.max(0,Math.round((l.t+d)*1000)/1000);[l.mk,l.mf||{}].forEach(o=>Object.keys(o).forEach(k=>{o[k]=Math.max(0,Math.round((o[k]+d)*1000)/1000)}));if(l.fin!=null)l.fin=Math.max(0,Math.round((l.fin+d)*1000)/1000)});
   cambio();edRender();toast('Tiempos movidos '+txt()+'.')};
 $('sEdit').onclick=()=>{if(sel.size===1){const i=elegidos()[0];limpiaSel();editarTexto(i)}};
 $('sDel').onclick=async()=>{
   const r=await dialogo('¿Qué quiere borrar?','<label class="rad"><input type="radio" name="qb" value="t" checked> Eliminar únicamente los indicadores de tiempo</label><label class="rad"><input type="radio" name="qb" value="todo"> Eliminar los indicadores de tiempo y la letra</label>',['Anular','Eliminar']);
   if(r!==1)return;const modo=document.querySelector('input[name=qb]:checked')?.value||ultimoRadio;
-  const ix=elegidos();if(modo==='todo'){for(let k=ix.length-1;k>=0;k--)P.lines.splice(ix[k],1)}else ix.forEach(i=>{P.lines[i].t=null;P.lines[i].mk={}});
+  const ix=elegidos();if(modo==='todo'){for(let k=ix.length-1;k>=0;k--)P.lines.splice(ix[k],1)}else ix.forEach(i=>{P.lines[i].t=null;P.lines[i].mk={};P.lines[i].mf={};P.lines[i].fin=null});
   limpiaSel();cambio();edRender()};
 $('sMn').onclick=()=>{
   const ix=elegidos(),primero=ix[0],ultimo=ix[ix.length-1];
@@ -606,12 +620,13 @@ async function pedirTexto(titulo,ayuda,valor,multi){
     t.addEventListener('input',()=>{v=t.value});v=t.value;if(!multi)t.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();box.querySelector('.bts .pri').click()}})});
   return r===1?(v??''):null;
 }
-async function pedirTiempo(t){
+async function pedirTiempo(t,quitable){
   t=t||0;const c=Math.round(t*100),mm=Math.floor(c/6000),ss=Math.floor(c%6000/100),cc=c%100;let vals=[mm,ss,cc];
-  const r=await dialogo('Ingrese un indicador de tiempo','<div class="tin"><input inputmode="numeric" maxlength="2" id="dM" aria-label="Minutos">:<input inputmode="numeric" maxlength="2" id="dS" aria-label="Segundos">.<input inputmode="numeric" maxlength="2" id="dC" aria-label="Centésimas"></div>',['Anular','Establecer'],box=>{
+  const r=await dialogo('Ingrese un indicador de tiempo','<div class="tin"><input inputmode="numeric" maxlength="2" id="dM" aria-label="Minutos">:<input inputmode="numeric" maxlength="2" id="dS" aria-label="Segundos">.<input inputmode="numeric" maxlength="2" id="dC" aria-label="Centésimas"></div>',quitable?['Quitar','Anular','Establecer']:['Anular','Establecer'],box=>{
     ['dM','dS','dC'].forEach((id,k)=>{const x=box.querySelector('#'+id);x.value=p2(vals[k]);x.onfocus=()=>x.select();x.oninput=()=>{vals[k]=+x.value.replace(/\D/g,'')||0;if(x.value.length>=2&&k<2)box.querySelector('#'+['dM','dS','dC'][k+1]).focus()}});
     setTimeout(()=>box.querySelector('#dM').focus(),60)});
-  if(r!==1)return null;return Math.round((vals[0]*60+Math.min(59,vals[1])+vals[2]/100)*1000)/1000;
+  if(quitable&&r===0)return -1;
+  if(r!==(quitable?2:1))return null;return Math.round((vals[0]*60+Math.min(59,vals[1])+vals[2]/100)*1000)/1000;
 }
 /* ---------- menú inferior ---------- */
 function menu(titulo,ops){

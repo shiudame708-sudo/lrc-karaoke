@@ -277,7 +277,7 @@ function parse(text){
       // solo los tiempos del inicio son de la línea; un [mm:ss.xx] o {mm:ss.xx} justo antes de "(" marca cuándo entra esa voz de fondo
       const lead=r.match(/^(?:\s*\[\d+:\d+(?:[.:]\d+)?\])+/)[0],mk={};
       let body=r.slice(lead.length).replace(/[\[{](\d+):(\d+(?:[.:]\d+)?)[\]}]\s*(?=\()/g,(m,a,b,o,str)=>{mk[(str.slice(0,o).match(/\(/g)||[]).length]=+a*60+parseFloat(b.replace(':','.'));return ' '});
-      body=body.replace(/[\[{]\d+:\d+(?:[.:]\d+)?[\]}]/g,' ').replace(/^\s*@[a-z]{2}\b\s*/i,'').replace(/\(\s*@[a-z]{2}\b\s*/gi,'(');
+      body=body.replace(/\{~\d+:\d+(?:[.:]\d+)?\}/g,' ').replace(/[\[{]\d+:\d+(?:[.:]\d+)?[\]}]/g,' ').replace(/^\s*@[a-z]{2}\b\s*/i,'').replace(/\(\s*@[a-z]{2}\b\s*/gi,'(');
       const txt=body.replace(/<\d+:\d+(?:[.:]\d+)?>/g,'').replace(/\s+/g,' ').trim();
       const wtag=[...body.matchAll(/<(\d+):(\d+(?:[.:]\d+)?)>\s*([^<]*)/g)].map(m=>[+m[1]*60+parseFloat(m[2].replace(':','.')),m[3].trim()]).filter(x=>x[1]);
       for(const m of lead.matchAll(tag)) lines.push({t0:+m[1]*60+parseFloat(m[2].replace(':','.')),text:txt,tw:wtag,mk});
