@@ -339,8 +339,9 @@ function ponAudio(blob,name){
 // un MP3 (sobre todo de bitrate variable) no salta al segundo exacto: al darle ▶ o −/+ el teléfono cae un poco antes o después
 // y el reloj no coincide con lo que suena. Se decodifica la canción una vez a WAV, que sí salta exacto, y se cambia sin que se note.
 async function audioExacto(blob,tok){
-  if(/wav/i.test(blob.type))return;
-  let ctx;
+  const avisa=t=>{if(tok===audTok)$('pSong').textContent='♪ '+(P&&P.audioName||'')+'  '+t};
+  if(/wav/i.test(blob.type)){avisa('✔ exacto');return}
+  let ctx;avisa('⏳ preparando…');
   try{
     const AC=window.AudioContext||window.webkitAudioContext;if(!AC)return;
     ctx=new AC();const buf=await ctx.decodeAudioData(await blob.arrayBuffer());
@@ -354,8 +355,8 @@ async function audioExacto(blob,tok){
     if(tok!==audTok)return;
     const t=aud.currentTime,sonaba=!aud.paused,url=URL.createObjectURL(new Blob([d.buffer],{type:'audio/wav'}));
     aud.pause();URL.revokeObjectURL(audUrl);audUrl=url;aud.src=url;aud.playbackRate=+$('pRate').value;
-    aud.addEventListener('loadedmetadata',()=>{aud.currentTime=t;if(sonaba)aud.play().catch(()=>{})},{once:true});
-  }catch(e){}finally{try{ctx&&ctx.close()}catch{}}
+    aud.addEventListener('loadedmetadata',()=>{aud.currentTime=t;if(sonaba)aud.play().catch(()=>{});avisa('✔ exacto')},{once:true});
+  }catch(e){avisa('✖ no se pudo preparar ('+(e&&e.message||e)+')')}finally{try{ctx&&ctx.close()}catch{}}
 }
 
 /* ---------- Mis letras ---------- */
