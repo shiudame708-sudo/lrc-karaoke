@@ -41,7 +41,7 @@ header.bar button{min-width:44px;padding:0 10px;background:none;border-color:tra
 #cNom{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:#0c050e;padding:0 12px;margin:6px 0 12px}
 /* editor */
 #eList{padding:6px 8px 180px}
-.er{display:grid;grid-template-columns:72px 1fr;grid-template-areas:'tm tx' 'tm ac';gap:4px 10px;align-items:center;padding:8px 6px;border-bottom:1px solid #2e1834;border-radius:10px;transition:background .2s}
+.er{display:grid;grid-template-columns:72px 1fr;grid-template-areas:'tm tx' 'tm ac';gap:4px 10px;align-items:center;padding:8px 6px;border-bottom:1px solid #2e1834;border-radius:10px}
 .er.on{background:#2c1532}
 .er.bg.on{background:#3a1a44;border-left-color:#ff4fa3}
 .er.flash{background:#4a1d3b}
@@ -593,13 +593,17 @@ function encendidas(t){
     if(t>=l.t&&t<fin)r.push(i);
     segs(l.text).forEach((_,g)=>{const a=l.mk&&l.mk[g]!=null?l.mk[g]:l.t,b=l.mf&&l.mf[g]!=null?l.mf[g]:Math.max(fin,a+1);if(t>=a&&t<b)r.push(i+':'+g)})});
   return r.join(',')}
+// el alumbrado se revisa en cada cuadro de pantalla (no cada 120 ms) y se apaga sin animación, para que caiga justo en el ⏹ fin
+(function alumbra(){requestAnimationFrame(alumbra);
+  if(cur!=='sEd'||!P)return;
+  const on=aud.src?encendidas(ahora()):'';
+  if(on!==edOn){edOn=on;const k=new Set(on.split(','));$('eList').querySelectorAll('.er').forEach(r=>r.classList.toggle('on',k.has(r.dataset.i+(r.dataset.g!=null?':'+r.dataset.g:''))))}})();
 setInterval(()=>{
   if(cur!=='sEd'||!P)return;const t=ahora();
   $('pCur').textContent=mmss(t);if(aud.duration&&!arrastra)$('pSeek').value=Math.round(t/aud.duration*1000);
   // se alumbra todo lo que está sonando: cada línea desde su inicio hasta su ⏹ fin (o hasta la siguiente línea),
   // y cada voz de fondo desde su ⏱ hasta su ⏹ fin, aunque se encimen
-  const on=aud.src?encendidas(t):'';
-  if(on!==edOn){edOn=on;const k=new Set(on.split(','));$('eList').querySelectorAll('.er').forEach(r=>r.classList.toggle('on',k.has(r.dataset.i+(r.dataset.g!=null?':'+r.dataset.g:''))))}
+
 },120);
 
 /* ---------- Finalización ---------- */
