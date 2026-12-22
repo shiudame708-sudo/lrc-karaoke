@@ -51,6 +51,7 @@ input[type=range]{width:100%;accent-color:var(--acc)}
 .ln:not(.act) .w{background-image:linear-gradient(#fff,#fff)}
 .w.up{transform:translateY(-2px)}
 .bgl{font-size:.6em;font-weight:700;margin-top:.25em}
+.ln.v2{text-align:right}.ln.v3{text-align:center}.bgl.bgc{text-align:center;font-style:italic}
 .ln.deco .w{background:none;color:inherit;opacity:.35;margin-right:.15em;transition:opacity .3s}
 .ln.deco .w.up{opacity:1;animation:rebote .7s ease-in-out infinite alternate}
 @keyframes rebote{from{transform:translateY(0)}to{transform:translateY(-8px)}}
@@ -242,7 +243,7 @@ textarea{width:100%;min-height:180px;margin-top:12px;background:#0c050e;color:va
 <h2>3. Guardar</h2>
 <label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:12px"><input type="checkbox" id="mochyFix" checked style="width:22px;height:22px;margin-top:2px;accent-color:var(--acc)"><span>Compatibilidad con Mochy: la última palabra antes de un renglón vacío o «...» dura hasta tu marca (agrega un carácter invisible al final de esas líneas).</span></label>
 <label style="display:flex;gap:10px;align-items:flex-start;margin-bottom:12px"><input type="checkbox" id="emoEsp" checked style="width:22px;height:22px;margin-top:2px;accent-color:var(--acc)"><span>Emojis como palabras sueltas: separa con un espacio los renglones de solo emojis (🐱 🐱 🐱) para que Mochy los mueva como a las letras. Apágalo si los quieres pegados.</span></label>
-<div class="row"><button id="dl" class="pri" disabled>Descargar</button><button id="cp" disabled>Copiar texto</button></div>
+<div class="row"><button id="dlM" class="pri" disabled>Descargar para Mochy</button><button id="dl" disabled>LRC normal</button><button id="dlT" disabled>.ttml</button><button id="cp" disabled>Copiar texto</button></div>
 <p id="msg" class="muted"></p>
 <textarea id="out" readonly placeholder="Aquí aparecerá el LRC con tiempos por palabra"></textarea>
 </section>
@@ -276,11 +277,17 @@ function parse(text){
     if(/^\[\d+:\d/.test(r)){
       // solo los tiempos del inicio son de la línea; un [mm:ss.xx] o {mm:ss.xx} justo antes de "(" marca cuándo entra esa voz de fondo
       const lead=r.match(/^(?:\s*\[\d+:\d+(?:[.:]\d+)?\])+/)[0],mk={};
-      let body=r.slice(lead.length).replace(/[\[{](\d+):(\d+(?:[.:]\d+)?)[\]}]\s*(?=\()/g,(m,a,b,o,str)=>{mk[(str.slice(0,o).match(/\(/g)||[]).length]=+a*60+parseFloat(b.replace(':','.'));return ' '});
+      // {v2} = segunda voz (en TTML va al otro lado); {~tiempo} = dónde termina (después de ")" es el fin de esa voz de fondo)
+      const ts2=(a,b)=>+a*60+parseFloat(b.replace(':','.'));let voz=1,finM=null;const mf={},mc={};
+      // {v3} = centro / todos; {c} antes de "(" = esa voz de fondo va centrada aparte
+      const rest=r.slice(lead.length).replace(/\s*\{v([123])\}\s*/,(m,v)=>{voz=+v;return ' '}).replace(/\{c\}\s*(?=\()/g,(m,o,str)=>{mc[(str.slice(0,o).match(/\(/g)||[]).length]=1;return ''})
+        .replace(/\)\s*\{~(\d+):(\d+(?:[.:]\d+)?)\}/g,(m,a,b,o,str)=>{mf[(str.slice(0,o+1).match(/\(/g)||[]).length-1]=ts2(a,b);return ')'})
+        .replace(/\{~(\d+):(\d+(?:[.:]\d+)?)\}/g,(m,a,b)=>{finM=ts2(a,b);return ' '});
+      let body=rest.replace(/[\[{](\d+):(\d+(?:[.:]\d+)?)[\]}]\s*(?=\()/g,(m,a,b,o,str)=>{mk[(str.slice(0,o).match(/\(/g)||[]).length]=+a*60+parseFloat(b.replace(':','.'));return ' '});
       body=body.replace(/\{~\d+:\d+(?:[.:]\d+)?\}/g,' ').replace(/[\[{]\d+:\d+(?:[.:]\d+)?[\]}]/g,' ').replace(/^\s*@[a-z]{2}\b\s*/i,'').replace(/\(\s*@[a-z]{2}\b\s*/gi,'(');
       const txt=body.replace(/<\d+:\d+(?:[.:]\d+)?>/g,'').replace(/\s+/g,' ').trim();
       const wtag=[...body.matchAll(/<(\d+):(\d+(?:[.:]\d+)?)>\s*([^<]*)/g)].map(m=>[+m[1]*60+parseFloat(m[2].replace(':','.')),m[3].trim()]).filter(x=>x[1]);
-      for(const m of lead.matchAll(tag)) lines.push({t0:+m[1]*60+parseFloat(m[2].replace(':','.')),text:txt,tw:wtag,mk});
+      for(const m of lead.matchAll(tag)) lines.push({t0:+m[1]*60+parseFloat(m[2].replace(':','.')),text:txt,tw:wtag,mk,voz,finM,mf,mc});
     } else if(/^\[[a-z#]+:/i.test(r)) meta.push(r);
   }
   lines.sort((a,b)=>a.t0-b.t0);
@@ -341,18 +348,18 @@ function build(){
     out.push('['+T(l.t)+']'+orden.map(j=>{const w=l.words[j];return l.grp&&w.length>1&&w[0]==='('?'(<'+T(wt[j])+'>'+w.slice(1):'<'+T(wt[j])+'>'+w}).join(l.deco&&!$('emoEsp').checked?'':' ')+' <'+T(fin)+'>'+inv);
   });
   $('out').value=out.join('\n')+'\n';
-  $('dl').disabled=$('cp').disabled=false;
+  $('dl').disabled=$('cp').disabled=$('dlT').disabled=$('dlM').disabled=false;
 }
 
 /* vista tipo Mochy */
 function gapLen(i){const n=lines[i+1];return (n?n.t:(aud.duration||lines[i].t+4))-lines[i].t}
 // como Mochy: la voz principal arriba y la de fondo (sin paréntesis) más pequeña debajo
-function vistaFondo(l){const sp=(j,w)=>'<span class="w" data-j="'+j+'">'+esc(w)+'</span>',m=[],f=[];
-  l.words.forEach((w,j)=>(l.grp[j]<0?m:f).push(sp(j,l.grp[j]<0?w:w.replace(/[()]/g,''))));
-  return m.join(' ')+'<div class="bgl">'+f.join(' ')+'</div>'}
+function vistaFondo(l){const sp=(j,w)=>'<span class="w" data-j="'+j+'">'+esc(w)+'</span>',m=[],f=[],c=[];
+  l.words.forEach((w,j)=>(l.grp[j]<0?m:l.mc&&l.mc[l.grp[j]]?c:f).push(sp(j,l.grp[j]<0?w:w.replace(/[()]/g,''))));
+  return m.join(' ')+(f.length?'<div class="bgl">'+f.join(' ')+'</div>':'')+(c.length?'<div class="bgl bgc">'+c.join(' ')+'</div>':'')}
 function renderList(){
   list.innerHTML=lines.map((l,i)=>l.words.length
-    ?'<div class="ln'+(l.deco?' deco':'')+'" data-i="'+i+'">'+(l.grp?vistaFondo(l):l.words.map((w,j)=>'<span class="w" data-j="'+j+'">'+esc(w)+'</span>').join(l.deco?'':' '))+'</div>'
+    ?'<div class="ln'+(l.deco?' deco':'')+(l.voz===2?' v2':l.voz===3?' v3':'')+'" data-i="'+i+'">'+(l.grp?vistaFondo(l):l.words.map((w,j)=>'<span class="w" data-j="'+j+'">'+esc(w)+'</span>').join(l.deco?'':' '))+'</div>'
     :'<div class="ln dots'+(gapLen(i)<4&&l.text!=='...'?' hide':'')+'" data-i="'+i+'"><span></span><span></span><span></span></div>').join('');
   els=[...list.children];curLi=-2;sel=null;eIdx=-1;loopOn=false;showEdit();
 }
@@ -477,7 +484,7 @@ $('edList').addEventListener('click',e=>{
   if(a==='add'){const n=segs(l.text).length;l.text=(l.text+' (…)').trim();edChanged(i,'Escribe lo que canta la voz de fondo y márcalo con ⏱ cuando entre.');
     const inp=$('edList').querySelector('textarea[data-a="gt"][data-i="'+lines.indexOf(l)+'"][data-g="'+n+'"]');if(inp){inp.value='';inp.focus()}return}
   if(a==='rm'){const sg=segs(l.text)[g];if(!sg)return;l.text=(l.text.slice(0,sg[0])+l.text.slice(sg[1])).replace(/\s+/g,' ').trim();
-    const mk={};Object.keys(l.mk).forEach(k=>{k=+k;if(k<g)mk[k]=l.mk[k];else if(k>g)mk[k-1]=l.mk[k]});l.mk=mk;edChanged(i,'Voz de fondo quitada.');return}
+    const mv=o=>{const r={};Object.keys(o||{}).forEach(k=>{k=+k;if(k<g)r[k]=o[k];else if(k>g)r[k-1]=o[k]});return r};l.mk=mv(l.mk);l.mf=mv(l.mf);l.mc=mv(l.mc);edChanged(i,'Voz de fondo quitada.');return}
 });
 $('edList').addEventListener('input',e=>{if(e.target.matches('textarea.tx'))alto(e.target)});
 $('edList').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('textarea.tx')){e.preventDefault();e.target.blur()}});
@@ -496,7 +503,10 @@ $('edP').onclick=()=>{if(!aud.src){$('edMsg').textContent='Carga la canción en 
 $('edR').onclick=()=>aud.currentTime=Math.max(0,aud.currentTime-5);
 $('edF').onclick=()=>aud.currentTime=Math.min(aud.duration||0,aud.currentTime+5);
 function lrcBase(){
-  return lines.map(l=>{let t=l.text;const sg=segs(t);for(let g=sg.length-1;g>=0;g--)if(l.mk[g]!=null)t=t.slice(0,sg[g][0])+'{'+fmt(l.mk[g])+'} '+t.slice(sg[g][0]);return '['+fmt(l.t0)+']'+t}).join('\n')+'\n';
+  return lines.map(l=>{let t=l.text;const sg=segs(t);
+    for(let g=sg.length-1;g>=0;g--){if(l.mf&&l.mf[g]!=null)t=t.slice(0,sg[g][1])+' {~'+fmt(l.mf[g])+'}'+t.slice(sg[g][1]);if(l.mc&&l.mc[g])t=t.slice(0,sg[g][0])+'{c}'+t.slice(sg[g][0]);if(l.mk[g]!=null)t=t.slice(0,sg[g][0])+'{'+fmt(l.mk[g])+'} '+t.slice(sg[g][0])}
+    if(l.finM!=null&&t){const p=sg.length&&l.text.trim().endsWith(')')?sg[0][0]:t.length;t=t.slice(0,p)+(p===t.length?' ':'')+'{~'+fmt(l.finM)+'} '+t.slice(p)}
+    return '['+fmt(l.t0)+']'+((l.voz===2||l.voz===3)&&t?'{v'+l.voz+'} ':'')+t.replace(/\s+/g,' ').trim()}).join('\n')+'\n';
 }
 $('edDl').onclick=async()=>{
   if(!lines.length)return;const nom=fname+' (base).lrc',data=lrcBase();
@@ -1013,7 +1023,7 @@ let dls=null;
 // guarda un archivo: dentro del APK usa el puente nativo (elige carpeta), en el navegador descarga normal
 async function bajarBlob(nom,blob){
   // en la app, si elegiste «Dónde guardo» en Ajustes del editor, el .lrc va directo ahí
-  if(window.AndroidLRC&&AndroidLRC.writeToFolder&&AndroidLRC.folderName('dst')&&/\.(lrc|txt)$/i.test(nom)){
+  if(window.AndroidLRC&&AndroidLRC.writeToFolder&&AndroidLRC.folderName('dst')&&/\.(lrc|txt|ttml)$/i.test(nom)){
     const fin=AndroidLRC.writeToFolder('dst',nom,await blob.text());
     if(fin){$('msg').textContent='Guardado en 📁 '+AndroidLRC.folderName('dst')+': '+fin;return}
   }
@@ -1024,6 +1034,68 @@ async function bajarBlob(nom,blob){
   const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=nom;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),5000);
 }
 window.__androidSaved=(ok,nom)=>{$('msg').textContent=ok?'Guardado: '+nom:'No se guardó.'};
+/* ---------- TTML (Apple Music): cada línea y palabra con inicio y fin, voz de fondo oficial, cantante 1 o 2 ---------- */
+// cada línea con inicio y fin de cada palabra (para TTML y para el formato propio de Mochy)
+function lineasConFin(){
+  const r=[];
+  lines.forEach((l,i)=>{
+    if(!l.words.length)return;
+    const wt=clean(l);let fin=endOf(i,wt);if(l.finM&&l.finM>l.t)fin=l.finM;
+    const fondo=j=>!!(l.grp&&l.grp[j]>=0);
+    const ends=l.words.map((w,j)=>{for(let k=j+1;k<wt.length;k++)if(!l.grp||l.grp[k]===l.grp[j])return wt[k];
+      if(fondo(j)){const g=l.grp[j];return l.mf&&l.mf[g]!=null?l.mf[g]:Math.min(Math.max(fin,wt[j]+.3),wt[j]+syl(w)*spd()+.3)}
+      // la última palabra no se estira hasta la línea siguiente (eso era para el LRC normal): dura lo que tarda en cantarse
+      return l.finM&&l.finM>l.t?fin:Math.min(fin,Math.max(wt[j]+.3,wt[j]+syl(w)*spd()*1.5+.4))});
+    r.push({t:l.t,voz:l.voz||1,ws:l.words.map((w,j)=>({w,a:wt[j],b:Math.max(ends[j],wt[j]+.05),bg:fondo(j),cen:fondo(j)&&!!(l.mc&&l.mc[l.grp[j]]),g:l.grp?l.grp[j]:-1}))});
+  });
+  return r;
+}
+function mochyTexto(){
+  // formato propio de Mochy: la línea y debajo <palabra:inicio:fin|...>; así una frase puede seguir cuando empieza la otra.
+  // Mochy dibuja pequeño lo que va entre paréntesis: el fondo "debajo" va dentro de su línea y el centrado como línea aparte del grupo v1000
+  const o=off(),T=x=>fmt(x+o),lim=w=>w.replace(/[()]/g,'').replace(/:/g,'꞉').replace(/\|/g,'∣').replace(/</g,'‹').replace(/>/g,'›'),out=[];
+  const ag=v=>v===3?'v1000':'v'+v;
+  const par=ps=>ps.map((x,k)=>({...x,w:(k?'':'(')+x.w+(k===ps.length-1?')':'')}));
+  const linea=(t,agente,bg,ps)=>{out.push('['+T(t)+']{agent:'+agente+'}'+(bg?'{bg}':'')+ps.map(x=>x.w).join(' '));
+    out.push('<'+ps.map(x=>x.w+':'+(x.a+o).toFixed(3)+':'+(x.b+o).toFixed(3)).join('|')+'>')};
+  lineasConFin().forEach(L=>{
+    const ok=x=>({...x,w:lim(x.w)}),vac=x=>x.w.trim();
+    let ps=L.ws.filter(x=>!x.bg).map(ok).filter(vac);
+    [...new Set(L.ws.filter(x=>x.bg&&!x.cen).map(x=>x.g))].forEach(g=>{const b=L.ws.filter(x=>x.g===g).map(ok).filter(vac);if(b.length)ps=ps.concat(par(b))});
+    if(ps.length)linea(L.t,ag(L.voz),false,ps);
+    [...new Set(L.ws.filter(x=>x.cen).map(x=>x.g))].forEach(g=>{const b=L.ws.filter(x=>x.g===g).map(ok).filter(vac);if(b.length)linea(b[0].a,'v1000',true,par(b))});
+  });
+  return out.join('\n')+'\n';
+}
+function ttmlTexto(){
+  const o=off(),p2=n=>String(n).padStart(2,'0'),X=s=>{s=Math.max(0,s+o);const m=Math.floor(s/60);return p2(m)+':'+(s-60*m).toFixed(3).padStart(6,'0')};
+  const ex=w=>w.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const ps=[];let ini=null,ult=0;
+  lines.forEach((l,i)=>{
+    if(!l.words.length)return;
+    const wt=clean(l);let fin=endOf(i,wt);if(l.finM&&l.finM>l.t)fin=l.finM;
+    const fondo=j=>!!(l.grp&&l.grp[j]>=0);
+    const ends=l.words.map((w,j)=>{for(let k=j+1;k<wt.length;k++)if(!l.grp||l.grp[k]===l.grp[j])return wt[k];
+      if(fondo(j)){const g=l.grp[j];return l.mf&&l.mf[g]!=null?l.mf[g]:Math.min(Math.max(fin,wt[j]+.3),wt[j]+syl(w)*spd()+.3)}
+      return fin});
+    const pEnd=Math.max(fin,...ends);
+    const sp=j=>'<span begin="'+X(wt[j])+'" end="'+X(Math.max(ends[j],wt[j]+.05))+'">'+ex(l.words[j])+'</span>';
+    const cen=j=>fondo(j)&&!!(l.mc&&l.mc[l.grp[j]]);
+    const ix=[...l.words.keys()],pr=ix.filter(j=>!fondo(j)),fo=ix.filter(j=>fondo(j)&&!cen(j));
+    let cuerpo=pr.map(sp).join(' ');
+    if(fo.length)cuerpo+=' <span ttm:role="x-bg">'+fo.map(sp).join(' ')+'</span>';
+    ps.push('      <p begin="'+X(l.t)+'" end="'+X(pEnd)+'" ttm:agent="'+(l.voz===2?'v2':l.voz===3?'v1000':'v1')+'" itunes:key="L'+(ps.length+1)+'">'+cuerpo+'</p>');
+    // fondo centrado: su propia línea del grupo "todos" (v1000)
+    [...new Set(ix.filter(cen).map(j=>l.grp[j]))].forEach(g=>{const js=ix.filter(j=>cen(j)&&l.grp[j]===g);
+      ps.push('      <p begin="'+X(wt[js[0]])+'" end="'+X(Math.max(...js.map(j=>Math.max(ends[j],wt[j]+.05))))+'" ttm:agent="v1000" itunes:key="L'+(ps.length+1)+'"><span ttm:role="x-bg">'+js.map(sp).join(' ')+'</span></p>')});
+    if(ini==null)ini=l.t;ult=Math.max(ult,pEnd);
+  });
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" itunes:timing="Word">\n'
+    +'  <head>\n    <metadata>\n      <ttm:agent type="person" xml:id="v1"/>\n      <ttm:agent type="person" xml:id="v2"/>\n      <ttm:agent type="group" xml:id="v1000"/>\n    </metadata>\n  </head>\n'
+    +'  <body dur="'+X(Math.max(ult,aud.duration||0)-o)+'">\n    <div begin="'+X(ini||0)+'" end="'+X(ult)+'">\n'+ps.join('\n')+'\n    </div>\n  </body>\n</tt>\n';
+}
+$('dlM').onclick=async()=>{try{await guardarTexto(fname+'.lrc',mochyTexto());if(!window.AndroidLRC)$('msg').textContent='Guardado como '+fname+'.lrc (formato de Mochy: líneas encimadas, voz 2 y voz de fondo)'}catch(e){$('msg').textContent='No se pudo guardar: '+(e&&e.message||e)}};
+$('dlT').onclick=async()=>{try{await guardarTexto(fname+'.ttml',ttmlTexto());if(!window.AndroidLRC)$('msg').textContent='Guardado como '+fname+'.ttml'}catch(e){$('msg').textContent='No se pudo guardar el .ttml: '+(e&&e.message||e)}};
 async function guardarTexto(nom,data){
   if(!dls){await bajarBlob(nom,new Blob([data],{type:'text/plain'}));return}
   try{await dls.save({filename:nom,data})}catch(e){if(!e||e.code!=='rejected_extension')throw e;await dls.save({filename:nom+'.txt',data})}

@@ -68,6 +68,11 @@ header.bar button{min-width:44px;padding:0 10px;background:none;border-color:tra
 .fv{display:block;min-height:28px;margin-top:4px;padding:0 10px;font:600 12.5px ui-monospace,monospace;color:#7fe3d0;background:#103a35;border:1px solid #1f6b60;border-radius:9px}
 .ac .fnb{width:40px;font-size:16px;color:#7fe3d0;background:#103a35;border-color:#1f6b60}
 .vac{color:#7d6484;font-weight:500}
+.er.v2>.tx{text-align:right}
+.er.v3>.tx,.er.bc>.tx{text-align:center}.er.v3 .fc,.er.bc .fc{justify-content:center}
+.er.bc .vz{color:#c9a6ff}
+.er.v2 .fc{justify-content:flex-end}
+.vz{display:block;font:700 11px system-ui;letter-spacing:.04em;color:#ffb36b;margin-bottom:2px}
 .er.sel{background:#3b1f46!important;outline:2px solid var(--sup);outline-offset:-2px}
 .tm .tv{min-height:30px;width:auto;padding:0 2px;white-space:nowrap;letter-spacing:-.3px;background:none;border:0;font:600 14px ui-monospace,monospace}
 .tm .tv.sin{color:var(--mut)}
@@ -183,6 +188,8 @@ pre.prev{white-space:pre-wrap;background:#0c050e;border:1px solid var(--line);bo
 </div>
 <button id="fSave" class="pri big">Guardar .lrc</button>
 <p id="fDonde" class="muted" style="margin:6px 2px 0"></p>
+<button id="fTtml" class="big">Guardar .ttml (por líneas)</button>
+<p class="muted" style="margin:6px 2px 0">El .ttml de aquí anima línea por línea. El palabra por palabra sale del karaoke o del cuaderno.</p>
 <button id="fCopy" class="big">Copiar el contenido</button>
 <button id="fKar" class="big" style="border-color:var(--sup);color:var(--sup2)">Ponerle movimiento palabra por palabra →</button>
 <div id="fAviso" class="card" hidden style="border-color:#ff7aa8"><p id="fAvisoT" style="margin:0 0 10px"></p><button id="fOrd">Ordenar por tiempo</button></div>
@@ -263,23 +270,24 @@ function leerLRC(text){
     if(/^\[[a-z#]+:/i.test(r))continue;
     const lead=r.match(/^(?:\s*\[\d+:\d+(?:[.:]\d+)?\])+/);
     if(!lead){if(r&&!/^\[/.test(r)&&out.length)out.push({t:null,text:r.replace(/\s+/g,' '),mk:{}});continue}
-    const mk={},mf={};let fin=null;
+    const mk={},mf={},mc={};let fin=null,voz=1;
     // {~mm:ss.xx}: justo después de ")" = fin de esa voz de fondo; en otro lugar = fin de la frase principal
-    let rest=r.slice(lead[0].length).replace(/\)\s*\{~(\d+):(\d+(?:[.:]\d+)?)\}/g,(m,a,b,o,str)=>{mf[(str.slice(0,o+1).match(/\(/g)||[]).length-1]=tsec(a,b);return ')'})
+    let rest=r.slice(lead[0].length).replace(/\s*\{v([123])\}\s*/,(m,v)=>{voz=+v;return ' '}).replace(/\{c\}\s*(?=\()/g,(m,o,str)=>{mc[(str.slice(0,o).match(/\(/g)||[]).length]=1;return ''}).replace(/\)\s*\{~(\d+):(\d+(?:[.:]\d+)?)\}/g,(m,a,b,o,str)=>{mf[(str.slice(0,o+1).match(/\(/g)||[]).length-1]=tsec(a,b);return ')'})
       .replace(/\{~(\d+):(\d+(?:[.:]\d+)?)\}/g,(m,a,b)=>{fin=tsec(a,b);return ' '});
     let body=rest.replace(/[\[{](\d+):(\d+(?:[.:]\d+)?)[\]}]\s*(?=\()/g,(m,a,b,o,str)=>{mk[(str.slice(0,o).match(/\(/g)||[]).length]=tsec(a,b);return ' '});
     body=body.replace(/[\[{]\d+:\d+(?:[.:]\d+)?[\]}]/g,' ').replace(/<\d+:\d+(?:[.:]\d+)?>/g,'').replace(/\u200b/g,'').replace(/\s+/g,' ').trim();
-    for(const m of lead[0].matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g))out.push({t:tsec(m[1],m[2]),text:body,mk:{...mk},mf:{...mf},fin});
+    for(const m of lead[0].matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g))out.push({t:tsec(m[1],m[2]),text:body,mk:{...mk},mf:{...mf},mc:{...mc},fin,voz});
   }
   if(out.every(l=>l.t!=null))out.sort((a,b)=>a.t-b.t);
   return {meta,lines:out};
 }
 function textoConMarcas(l){
   let t=l.text;const sg=segs(t),ops=[];
-  sg.forEach(([a,b],g)=>{if(l.mk&&l.mk[g]!=null)ops.push([a,0,'{'+fmt(l.mk[g],AJ.ms)+'} ']);if(l.mf&&l.mf[g]!=null)ops.push([b,0,' {~'+fmt(l.mf[g],AJ.ms)+'}'])});
+  sg.forEach(([a,b],g)=>{if(l.mc&&l.mc[g])ops.push([a,-1,'{c}']);if(l.mk&&l.mk[g]!=null)ops.push([a,0,'{'+fmt(l.mk[g],AJ.ms)+'} ']);if(l.mf&&l.mf[g]!=null)ops.push([b,0,' {~'+fmt(l.mf[g],AJ.ms)+'}'])});
   // fin de la frase principal: al final, o antes del primer paréntesis si la línea termina en paréntesis
   if(l.fin!=null&&t){const p=sg.length&&t.trim().endsWith(')')?sg[0][0]:t.length;ops.push([p,1,(p===t.length?' ':'')+'{~'+fmt(l.fin,AJ.ms)+'} '])}
   ops.sort((x,y)=>y[0]-x[0]||x[1]-y[1]).forEach(([p,,s])=>{t=t.slice(0,p)+s+t.slice(p)});
+  if((l.voz===2||l.voz===3)&&l.text)t='{v'+l.voz+'} '+t;
   return t.replace(/\s+/g,' ').trim()}
 function escribirLRC(p,conMeta){
   const o=[];
@@ -422,9 +430,9 @@ function edRender(){
   const tm=(attr,t)=>'<div class="tm"><button data-a="up" '+attr+' aria-label="Sumar">+</button><button class="tv'+(t==null?' sin':'')+'" data-a="tv" '+attr+' aria-label="Escribir el tiempo">'+(t==null?'--:--.--':fmt(t,AJ.ms))+'</button><button data-a="dn" '+attr+' aria-label="Restar">−</button></div>';
   L.innerHTML=P.lines.map((l,i)=>{
     const id='data-i="'+i+'"',sg=segs(l.text);
-    let h='<div class="er'+(sel.has(i)?' sel':'')+'" '+id+'>'+tm(id,l.t)+'<div class="tx" '+id+' data-a="tx">'+(l.text?esc(l.text):'<span class="vac">(renglón vacío)</span>')+(l.fin!=null?finCtl(id,l.fin):'')+'</div><div class="ac">'+(l.text?'<button class="fnb" data-a="fn" '+id+' aria-label="Marcar dónde termina">⏹</button>':'')+'<button class="mk" data-a="mk" '+id+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+id+' aria-label="Reproducir desde aquí">▶</button><button class="mn" data-a="mn" '+id+' aria-label="Más opciones">⋮</button></div></div>';
+    let h='<div class="er'+(sel.has(i)?' sel':'')+(l.voz===2?' v2':l.voz===3?' v3':'')+'" '+id+'>'+tm(id,l.t)+'<div class="tx" '+id+' data-a="tx">'+(l.voz===2&&l.text?'<span class="vz">voz 2 ▶</span>':l.voz===3&&l.text?'<span class="vz">◆ centro / todos ◆</span>':'')+(l.text?esc(l.text):'<span class="vac">(renglón vacío)</span>')+(l.fin!=null?finCtl(id,l.fin):'')+'</div><div class="ac">'+(l.text?'<button class="fnb" data-a="fn" '+id+' aria-label="Marcar dónde termina">⏹</button>':'')+'<button class="mk" data-a="mk" '+id+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+id+' aria-label="Reproducir desde aquí">▶</button><button class="mn" data-a="mn" '+id+' aria-label="Más opciones">⋮</button></div></div>';
     sg.forEach(([a,b],g)=>{const gid=id+' data-g="'+g+'"';
-      h+='<div class="er bg" '+gid+'>'+tm(gid,l.mk[g]??null)+'<div class="tx" '+gid+' data-a="gt">'+esc(sinPar(l.text.slice(a,b))||'…')+(l.mf&&l.mf[g]!=null?finCtl(gid,l.mf[g]):'')+'</div><div class="ac"><button class="fnb" data-a="fn" '+gid+' aria-label="Marcar dónde termina">⏹</button><button class="mk" data-a="mk" '+gid+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+gid+' aria-label="Reproducir desde aquí">▶</button><button class="mn" data-a="rm" '+gid+' aria-label="Quitar voz de fondo">✕</button></div></div>'});
+      const cen=l.mc&&l.mc[g];h+='<div class="er bg'+(cen?' bc':'')+'" '+gid+'>'+tm(gid,l.mk[g]??null)+'<div class="tx" '+gid+' data-a="gt">'+(cen?'<span class="vz">◆ fondo centrado ◆</span>':'')+esc(sinPar(l.text.slice(a,b))||'…')+(l.mf&&l.mf[g]!=null?finCtl(gid,l.mf[g]):'')+'</div><div class="ac"><button class="fnb" data-a="fn" '+gid+' aria-label="Marcar dónde termina">⏹</button><button class="mk" data-a="mk" '+gid+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+gid+' aria-label="Reproducir desde aquí">▶</button><button class="mn" data-a="rm" '+gid+' aria-label="Opciones de la voz de fondo">⋮</button></div></div>'});
     if(l.text&&sinPar(l.text.replace(/\([^)]*\)?/g,'')))h+='<button class="addbg" data-a="add" '+id+'>+ Voz de fondo</button>';
     return h}).join('')+'<button class="addln" data-a="end">＋ Agregar versos al final</button>';
   edOn=-2;pintaSel();
@@ -487,15 +495,18 @@ $('eList').addEventListener('click',async e=>{
     if(aud.src){pararEn=null;const t=g==null?l.t:l.mk[g];aud.currentTime=Math.max(0,t-(AJ.ant?1:0));aud.play().catch(()=>{})}
     return}
   if(a==='add'){agregarFondo(i);return}
-  if(a==='rm'){quitarFondo(i,g);return}
+  if(a==='rm'){const cen=l.mc&&l.mc[g];menu(sinPar(l.text.slice(...segs(l.text)[g]))||'Voz de fondo',[
+    [cen?'Posición: debajo de la línea':'Posición: centrado aparte',()=>{l.mc=l.mc||{};if(cen)delete l.mc[g];else l.mc[g]=1;cambio();edRender()}],
+    ['Modificar la voz de fondo',()=>editarFondo(i,g)],
+    ['Quitar voz de fondo',()=>quitarFondo(i,g),'del']]);return}
   if(a==='mn'){menuLinea(i)}
 });
 async function agregarFondo(i){const l=P.lines[i];const v=await pedirTexto('Voz de fondo','Lo que se canta encima de esta línea:','',false);if(v==null)return;const t=v.replace(/[()]/g,'').replace(/\s+/g,' ').trim();if(!t)return;
   l.text=(l.text+' ('+t+')').trim();cambio();edRender();toast('Ahora márcala con ⏱ cuando entre.')}
 function quitarFondo(i,g){const l=P.lines[i],sg=segs(l.text)[g];if(!sg)return;l.text=(l.text.slice(0,sg[0])+l.text.slice(sg[1])).replace(/\s+/g,' ').trim();
-  const mv=o=>{const r={};Object.keys(o||{}).forEach(k=>{k=+k;if(k<g)r[k]=o[k];else if(k>g)r[k-1]=o[k]});return r};l.mk=mv(l.mk);l.mf=mv(l.mf);cambio();edRender()}
+  const mv=o=>{const r={};Object.keys(o||{}).forEach(k=>{k=+k;if(k<g)r[k]=o[k];else if(k>g)r[k-1]=o[k]});return r};l.mk=mv(l.mk);l.mf=mv(l.mf);l.mc=mv(l.mc);cambio();edRender()}
 async function editarTexto(i){const l=P.lines[i];const v=await pedirTexto('Modificar la letra','',l.text,false);if(v==null)return;
-  l.text=v.replace(/\s+/g,' ').trim();const n=segs(l.text).length;[l.mk,l.mf||{}].forEach(o=>Object.keys(o).forEach(k=>{if(+k>=n)delete o[k]}));if(!l.text)l.fin=null;cambio();edRender()}
+  l.text=v.replace(/\s+/g,' ').trim();const n=segs(l.text).length;[l.mk,l.mf||{},l.mc||{}].forEach(o=>Object.keys(o).forEach(k=>{if(+k>=n)delete o[k]}));if(!l.text)l.fin=null;cambio();edRender()}
 async function editarFondo(i,g){const l=P.lines[i],sg=segs(l.text)[g];if(!sg)return;const v=await pedirTexto('Modificar la voz de fondo','',sinPar(l.text.slice(sg[0],sg[1])),false);if(v==null)return;
   const t=v.replace(/[()]/g,'').replace(/\s+/g,' ').trim();if(!t){quitarFondo(i,g);return}
   l.text=(l.text.slice(0,sg[0])+'('+t+')'+l.text.slice(sg[1])).replace(/\s+/g,' ').trim();cambio();edRender()}
@@ -512,6 +523,8 @@ function menuLinea(i){
     ['Añadir versos antes',()=>anadirVersos(i)],
     ['Añadir versos después',()=>anadirVersos(i+1)],
     ...(l.text?[['Agregar voz de fondo',()=>agregarFondo(i)]]:[]),
+    ...(l.text?[['Cantante: '+(['','voz 1 (izquierda)','voz 2 (derecha)','centro / todos'][l.voz||1])+' — cambiar',()=>menu('Cantante de esta línea',[
+      ['Voz 1 (izquierda)',()=>{l.voz=1;cambio();edRender()}],['Voz 2 (derecha)',()=>{l.voz=2;cambio();edRender()}],['Centro / todos',()=>{l.voz=3;cambio();edRender()}]])]]:[]),
     ['Escribir el tiempo a mano',async()=>{const t=await pedirTiempo(l.t);if(t!=null){l.t=t;cambio();edRender()}}],
     ['Seleccionar (o mantén presionado)',()=>{sel.add(i);pintaSel()}],
     ['Eliminar renglón',()=>{P.lines.splice(i,1);cambio();edRender()},'del']
@@ -535,6 +548,9 @@ $('sMn').onclick=()=>{
   const ix=elegidos(),primero=ix[0],ultimo=ix[ix.length-1];
   menu(sel.size+(sel.size>1?' seleccionados':' seleccionado'),[
     ['Seleccionar todo',()=>{P.lines.forEach((_,i)=>sel.add(i));pintaSel()}],
+    ['Cantante: segunda voz (derecha)',()=>{ix.forEach(i=>{if(P.lines[i].text)P.lines[i].voz=2});limpiaSel();cambio();edRender()}],
+    ['Cantante: voz principal (izquierda)',()=>{ix.forEach(i=>{P.lines[i].voz=1});limpiaSel();cambio();edRender()}],
+    ['Cantante: centro / todos',()=>{ix.forEach(i=>{if(P.lines[i].text)P.lines[i].voz=3});limpiaSel();cambio();edRender()}],
     ['Marcar el tiempo manualmente',async()=>{const t=await pedirTiempo(P.lines[primero].t);if(t==null)return;ix.forEach(i=>P.lines[i].t=t);limpiaSel();cambio();edRender()}],
     ['Copiar los versos seleccionados',async()=>{clip=ix.map(i=>JSON.parse(JSON.stringify(P.lines[i])));const txt=clip.map(l=>(l.t!=null?'['+fmt(l.t,AJ.ms)+']':'')+textoConMarcas(l)).join('\n');try{await navigator.clipboard.writeText(txt)}catch{}toast('¡Versos copiados!')}],
     ['Pegar antes de la selección',()=>pegar(primero)],
@@ -593,6 +609,28 @@ $('fNomA').onclick=()=>{if(P.audioName){$('fNom').value=P.audioName.replace(/\.[
 $('fNomT').onclick=()=>{const m=P.meta||{};const n=[m.ar,m.ti].filter(Boolean).join(' - ');if(n){$('fNom').value=n;leeFin()}else toast('Escribe primero el artista y el título.')};
 const limpiaNombre=n=>n.replace(/[\\/:*?"<>|]/g,' ').replace(/\s+/g,' ').trim()||'letra';
 $('fSave').onclick=()=>{leeFin();guardarYa();guardarArchivo(limpiaNombre($('fNom').value)+'.lrc',new Blob([escribirLRC(P,P.conMeta)],{type:'text/plain'}))};
+function ttmlLineas(p){
+  const p2=n=>String(n).padStart(2,'0'),X=s=>{s=Math.max(0,s);const m=Math.floor(s/60);return p2(m)+':'+(s-60*m).toFixed(3).padStart(6,'0')};
+  const ex=w=>w.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  const ls=p.lines.filter(l=>l.t!=null).slice().sort((a,b)=>a.t-b.t),out=[];let ini=null,ult=0;
+  ls.forEach((l,k)=>{
+    if(!l.text||l.text==='...'||l.text==='…')return;
+    const nx=ls.slice(k+1).find(x=>x.t>l.t),sg=segs(l.text);
+    let fin=l.fin!=null&&l.fin>l.t?l.fin:(nx?nx.t:l.t+4);
+    let principal=l.text;for(let g=sg.length-1;g>=0;g--)principal=principal.slice(0,sg[g][0])+principal.slice(sg[g][1]);
+    let cuerpo=ex(principal.replace(/\s+/g,' ').trim()),aparte=[];
+    sg.forEach(([a,b],g)=>{const ia=l.mk&&l.mk[g]!=null?l.mk[g]:l.t,fa=l.mf&&l.mf[g]!=null?l.mf[g]:fin;fin=Math.max(fin,fa);
+      const sp='<span ttm:role="x-bg" begin="'+X(ia)+'" end="'+X(Math.max(fa,ia+.1))+'">'+ex(l.text.slice(a,b).replace(/\(\s*@[a-z]{2}\b\s*/i,'('))+'</span>';
+      if(l.mc&&l.mc[g])aparte.push('      <p begin="'+X(ia)+'" end="'+X(Math.max(fa,ia+.1))+'" ttm:agent="v1000">'+sp+'</p>');else cuerpo+=' '+sp});
+    cuerpo=cuerpo.replace(/^@[a-z]{2}\b\s*/i,'');
+    out.push('      <p begin="'+X(l.t)+'" end="'+X(fin)+'" ttm:agent="'+(l.voz===2?'v2':l.voz===3?'v1000':'v1')+'" itunes:key="L'+(out.length+1)+'">'+cuerpo+'</p>');out.push(...aparte);
+    if(ini==null)ini=l.t;ult=Math.max(ult,fin);
+  });
+  return '<?xml version="1.0" encoding="UTF-8"?>\n<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" itunes:timing="Line">\n'
+    +'  <head>\n    <metadata>\n      <ttm:agent type="person" xml:id="v1"/>\n      <ttm:agent type="person" xml:id="v2"/>\n      <ttm:agent type="group" xml:id="v1000"/>\n    </metadata>\n  </head>\n'
+    +'  <body dur="'+X(ult)+'">\n    <div begin="'+X(ini||0)+'" end="'+X(ult)+'">\n'+out.join('\n')+'\n    </div>\n  </body>\n</tt>\n';
+}
+$('fTtml').onclick=()=>{leeFin();guardarYa();guardarArchivo(limpiaNombre($('fNom').value)+'.ttml',new Blob([ttmlLineas(P)],{type:'text/plain'}))};
 $('fCopy').onclick=async()=>{try{await navigator.clipboard.writeText(escribirLRC(P,P.conMeta));toast('Copiado.')}catch{toast('No pude copiar.')}};
 $('fKar').onclick=async()=>{
   leeFin();await guardarYa();
@@ -603,7 +641,7 @@ $('fKar').onclick=async()=>{
 
 /* ---------- guardar archivos (navegador o APK) ---------- */
 async function guardarArchivo(nombre,blob){
-  if(APK&&carpeta('dst')&&/\.(lrc|txt)$/i.test(nombre)){
+  if(APK&&carpeta('dst')&&/\.(lrc|txt|ttml)$/i.test(nombre)){
     const fin=AndroidLRC.writeToFolder('dst',nombre,await blob.text());
     if(fin){toast('Guardado en 📁 '+carpeta('dst')+': '+fin);return}
   }
