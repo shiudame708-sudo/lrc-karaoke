@@ -43,6 +43,7 @@ header.bar button{min-width:44px;padding:0 10px;background:none;border-color:tra
 #eList{padding:6px 8px 180px}
 .er{display:grid;grid-template-columns:72px 1fr;grid-template-areas:'tm tx' 'tm ac';gap:4px 10px;align-items:center;padding:8px 6px;border-bottom:1px solid #2e1834;border-radius:10px;transition:background .2s}
 .er.on{background:#2c1532}
+.er.bg.on{background:#3a1a44;border-left-color:#ff4fa3}
 .er.flash{background:#4a1d3b}
 .tm{grid-area:tm;display:grid;gap:3px;justify-items:center}
 .tm button{min-height:32px;width:64px;padding:0;font-size:19px;line-height:1}
@@ -585,12 +586,20 @@ aud.addEventListener('play',()=>{$('pPlay').textContent='❚❚';$('pPlay').aria
 aud.addEventListener('pause',()=>{$('pPlay').textContent='▶';$('pPlay').ariaLabel='Reproducir'});
 aud.addEventListener('error',()=>{if(aud.src)toast('No pude reproducir esa canción.')});
 let edOn=-2;
+function encendidas(t){
+  const ts=P.lines.map(l=>l.t).filter(x=>x!=null).sort((a,b)=>a-b),r=[];
+  P.lines.forEach((l,i)=>{if(l.t==null)return;
+    const nx=ts.find(x=>x>l.t),fin=l.fin!=null&&l.fin>l.t?l.fin:(nx!=null?nx:l.t+4);
+    if(t>=l.t&&t<fin)r.push(i);
+    segs(l.text).forEach((_,g)=>{const a=l.mk&&l.mk[g]!=null?l.mk[g]:l.t,b=l.mf&&l.mf[g]!=null?l.mf[g]:Math.max(fin,a+1);if(t>=a&&t<b)r.push(i+':'+g)})});
+  return r.join(',')}
 setInterval(()=>{
   if(cur!=='sEd'||!P)return;const t=ahora();
   $('pCur').textContent=mmss(t);if(aud.duration&&!arrastra)$('pSeek').value=Math.round(t/aud.duration*1000);
-  // la línea activa es la última cuyo tiempo ya pasó
-  let best=-1,bt=-1;P.lines.forEach((l,i)=>{if(l.t!=null&&l.t<=t&&l.t>=bt){bt=l.t;best=i}});const li=aud.src?best:-1;
-  if(li!==edOn){edOn=li;$('eList').querySelectorAll('.er:not(.bg)').forEach(r=>r.classList.toggle('on',+r.dataset.i===li))}
+  // se alumbra todo lo que está sonando: cada línea desde su inicio hasta su ⏹ fin (o hasta la siguiente línea),
+  // y cada voz de fondo desde su ⏱ hasta su ⏹ fin, aunque se encimen
+  const on=aud.src?encendidas(t):'';
+  if(on!==edOn){edOn=on;const k=new Set(on.split(','));$('eList').querySelectorAll('.er').forEach(r=>r.classList.toggle('on',k.has(r.dataset.i+(r.dataset.g!=null?':'+r.dataset.g:''))))}
 },120);
 
 /* ---------- Finalización ---------- */
