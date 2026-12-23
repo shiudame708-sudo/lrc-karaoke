@@ -450,7 +450,10 @@ let sel=new Set(),clip=[];
 const finCtl=(attr,t)=>'<span class="fc"><button class="fpm" data-a="fdn" '+attr+' aria-label="Terminar antes">−</button><button class="fv" data-a="fv" '+attr+'>⏹ fin '+fmt(t,AJ.ms)+'</button><button class="fpm" data-a="fup" '+attr+' aria-label="Terminar después">+</button></span>';
 // escuchar el final: suena desde un poco antes y se pausa justo en el fin marcado
 let pararEn=null,pararT=0;
-function oirFin(t){if(!aud.src)return;clearInterval(pararT);pararEn=t;aud.currentTime=Math.max(0,t-1.5);aud.play().catch(()=>{});
+function oirFin(t){oirHasta(Math.max(0,t-1.5),t)}
+// suena desde "desde" y, si hay "hasta", se pausa justo ahí
+function oirHasta(desde,hasta){if(!aud.src)return;clearInterval(pararT);pararEn=hasta??null;aud.currentTime=Math.max(0,desde);aud.play().catch(()=>{});
+  if(pararEn==null)return;
   pararT=setInterval(()=>{if(pararEn==null||aud.paused){clearInterval(pararT);return}if(aud.currentTime>=pararEn){aud.pause();pararEn=null;clearInterval(pararT)}},20)}
 function edRender(){
   if(!P)return;const L=$('eList');
@@ -508,7 +511,11 @@ $('eList').addEventListener('click',async e=>{
   if(a==='fv'){const cur=g==null?l.fin:(l.mf||{})[g];const t=await pedirTiempo(cur,true);if(t==null)return;
     if(t<0){if(g==null)l.fin=null;else delete l.mf[g]}else if(g==null)l.fin=t;else{l.mf=l.mf||{};l.mf[g]=t}cambio();edRender();return}
   if(a==='tv'){const t=await pedirTiempo(g==null?l.t:(l.mk[g]??l.t));if(t==null)return;if(g==null)l.t=t;else l.mk[g]=t;cambio();edRender();return}
-  if(a==='pl'){if(sinCancion())return;pararEn=null;const t=g==null?(l.t??tBase(i)):(l.mk[g]??l.t??tBase(i));aud.currentTime=Math.max(0,t-(AJ.ant?1:0));aud.play().catch(()=>{});return}
+  if(a==='pl'){if(sinCancion())return;const t=g==null?(l.t??tBase(i)):(l.mk[g]??l.t??tBase(i));
+    // voz de fondo: hasta su ⏹ fin. Línea principal: hasta el fin más tardío entre el suyo y los de sus fondos
+    let h=null;if(g!=null)h=l.mf&&l.mf[g]!=null?l.mf[g]:null;
+    else if(l.fin!=null){h=l.fin;segs(l.text).forEach((_,k)=>{if(l.mf&&l.mf[k]!=null&&l.mf[k]>h)h=l.mf[k]})}
+    oirHasta(t-(AJ.ant?1:0),h!=null&&h>t?h:null);return}
   if(a==='mk'){if(sinCancion())return;const t=Math.round(ahora()*1000)/1000,sp=b.closest('.er').querySelector('.tv');
     if(g==null){l.t=t;cambio();sp.textContent=fmt(t,AJ.ms);sp.classList.remove('sin');flash(b.closest('.er'));
       if(AJ.sig){const nx=lineaEn(i+1);if(nx)nx.scrollIntoView({block:'center',behavior:'smooth'})}}
