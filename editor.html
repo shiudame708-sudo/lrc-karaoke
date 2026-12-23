@@ -210,6 +210,7 @@ pre.prev{white-space:pre-wrap;background:#0c050e;border:1px solid var(--line);bo
 <label class="sw"><input type="checkbox" id="aMs"><span><b>Guardar con milisegundos (3 decimales)</b><br><span class="muted">[00:15.290] en vez de [00:15.29]. Algunos reproductores lo piden; Mochy funciona con los dos. Déjalo apagado si no sabes.</span></span></label>
 <label class="sw"><input type="checkbox" id="aEsp"><span><b>Guardar la letra con un espacio al principio</b><br><span class="muted">[00:15.29] Hola en vez de [00:15.29]Hola. Solo es estética.</span></span></label>
 <label class="sw"><input type="checkbox" id="aSig" checked><span><b>Bajar a la siguiente línea al marcar</b><br><span class="muted">Después de tocar ⏱, la lista se mueve sola a la que sigue.</span></span></label>
+<label class="sw"><span style="flex:1"><b>−/+ del fin: cuánto suena antes del corte</b><br><span class="muted">Al mover un ⏹ fin con −/+ suena este pedacito antes del fin, un silencio corto y lo que sigue después.</span></span><select id="aPre"><option value="0.3">0,3 s</option><option value="0.6">0,6 s</option><option value="1">1 s</option><option value="1.5">1,5 s</option></select></label>
 <label class="sw"><input type="checkbox" id="aAnt"><span><b>▶ empieza 1 segundo antes</b><br><span class="muted">Para escuchar la entrada de la línea con un poco de margen.</span></span></label>
 <div class="sw"><span style="flex:1"><b>Atraso del sonido: <span id="aLatV">0 ms</span></b><br><span class="muted">Si el reloj de abajo va adelantado a lo que oyes (por ejemplo, oyes una palabra cuando el reloj ya marca un segundo más), pon aquí esa diferencia. Corrige el reloj, el alumbrado y los botones ⏱ y ⏹ al tocarlos mientras suena. Los cortes de −/+ y ▶ ya son exactos y no dependen de esto.</span></span><span class="dbt"><button id="aLatM">−</button><button id="aLatP">+</button></span></div>
 </div>
@@ -243,7 +244,7 @@ const p2=n=>String(n).padStart(2,'0');
 const aud=$('aud');
 
 /* ---------- ajustes ---------- */
-const AJ={paso:100,ms:false,esp:false,sig:true,ant:false,lat:0};
+const AJ={paso:100,ms:false,esp:false,sig:true,ant:false,lat:0,pre:.6};
 try{Object.assign(AJ,JSON.parse(localStorage.getItem('ed-aj')||'{}'))}catch{}
 const guardaAj=()=>{try{localStorage.setItem('ed-aj',JSON.stringify(AJ))}catch{}};
 $('aPaso').value=String(AJ.paso);$('aMs').checked=AJ.ms;$('aEsp').checked=AJ.esp;$('aSig').checked=AJ.sig;$('aAnt').checked=AJ.ant;
@@ -252,6 +253,7 @@ $('aMs').onchange=e=>{AJ.ms=e.target.checked;guardaAj();if(P)edRender()};
 $('aEsp').onchange=e=>{AJ.esp=e.target.checked;guardaAj()};
 $('aSig').onchange=e=>{AJ.sig=e.target.checked;guardaAj()};
 $('aAnt').onchange=e=>{AJ.ant=e.target.checked;guardaAj()};
+$('aPre').value=String(AJ.pre??.6);$('aPre').onchange=e=>{AJ.pre=+e.target.value;guardaAj()};
 /* ---------- retraso del audio: el teléfono suena atrasado respecto a aud.currentTime (sobre todo con Bluetooth).
    Todo el editor usa "lo que oyes" = currentTime − retraso: al marcar, al alumbrar y al pausar en el fin. ---------- */
 const lat=()=>(AJ.lat2||0)/1000;
@@ -514,9 +516,10 @@ let pararEn=null,pararT=0;
 // −/+ del fin: suena hasta el fin, un silencio corto, y sigue lo que viene justo después del fin.
 // Así se oye de qué lado del corte queda cada palabra (lo de antes del silencio es de esta línea; lo de después ya no).
 function oirFin(t){
-  if(!WA){oirHasta(Math.max(0,t-1.5),t);return}
+  const pre=AJ.pre??.6;
+  if(!WA){oirHasta(Math.max(0,t-pre),t);return}
   clearInterval(pararT);pararEn=null;
-  const a=Math.max(0,t-1.5),dur1=(t-a)/WA.rate,hueco=.45,dur2=.9/WA.rate;
+  const a=Math.max(0,t-pre),dur1=(t-a)/WA.rate,hueco=.4,dur2=.7/WA.rate;
   waPlay(a,dur1);const sn1=WA.src,t1=WA.t0+dur1+hueco;
   const sn2=WA.ctx.createBufferSource();sn2.buffer=WA.buf;sn2.playbackRate.value=WA.rate;sn2.connect(WA.ctx.destination);
   sn2.start(t1,Math.min(WA.buf.duration-.01,t),dur2);
