@@ -591,10 +591,8 @@ $('eList').addEventListener('click',async e=>{
     if(t<0){if(g==null)l.fin=null;else delete l.mf[g]}else if(g==null)l.fin=t;else{l.mf=l.mf||{};l.mf[g]=t}cambio();edRender();return}
   if(a==='tv'){const t=await pedirTiempo(g==null?l.t:(l.mk[g]??l.t));if(t==null)return;if(g==null)l.t=t;else l.mk[g]=t;cambio();edRender();return}
   if(a==='pl'){if(sinCancion())return;const t=g==null?(l.t??tBase(i)):(l.mk[g]??l.t??tBase(i));
-    // voz de fondo: hasta su ⏹ fin. Línea principal: hasta el fin más tardío entre el suyo y los de sus fondos
-    let h=null;if(g!=null)h=l.mf&&l.mf[g]!=null?l.mf[g]:null;
-    else if(l.fin!=null){h=l.fin;segs(l.text).forEach((_,k)=>{if(l.mf&&l.mf[k]!=null&&l.mf[k]>h)h=l.mf[k]})}
-    oirHasta(t-(AJ.ant?1:0),h!=null&&h>t?h:null);return}
+    // ▶ sigue sonando después del fin, para oír el cambio de línea; el color marca dónde termina cada cosa
+    oirHasta(t-(AJ.ant?1:0),null);return}
   if(a==='mk'){if(sinCancion())return;const t=Math.round(ahora()*1000)/1000,sp=b.closest('.er').querySelector('.tv');
     if(g==null){l.t=t;cambio();sp.textContent=fmt(t,AJ.ms);sp.classList.remove('sin');flash(b.closest('.er'));
       if(AJ.sig){const nx=lineaEn(i+1);if(nx)nx.scrollIntoView({block:'center',behavior:'smooth'})}}
