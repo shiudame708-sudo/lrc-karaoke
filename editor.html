@@ -54,6 +54,8 @@ header.bar button{min-width:44px;padding:0 10px;background:none;border-color:tra
 .tx::placeholder{color:#7d6484;font-weight:500}
 .ac{grid-area:ac;display:flex;gap:6px;justify-content:flex-end}
 .ac button{width:46px;padding:0;font-size:19px}
+.ac button.pf{width:54px;font-size:16px;color:#ffd166}.ac button.pf small{font-size:12px;margin-left:1px}
+.ac{flex-wrap:wrap}
 .ac .mk{background:var(--acc);border-color:var(--acc);color:#fff}
 .ac .mn{width:36px;background:none;border-color:transparent;font-size:22px}
 .er.bg{margin-left:24px;grid-template-columns:66px 1fr;border-left:3px solid var(--sup);border-bottom:0;padding-left:8px}
@@ -539,9 +541,9 @@ function edRender(){
   const tm=(attr,t)=>'<div class="tm"><button data-a="up" '+attr+' aria-label="Sumar">+</button><button class="tv'+(t==null?' sin':'')+'" data-a="tv" '+attr+' aria-label="Escribir el tiempo">'+(t==null?'--:--.--':fmt(t,AJ.ms))+'</button><button data-a="dn" '+attr+' aria-label="Restar">−</button></div>';
   L.innerHTML=P.lines.map((l,i)=>{
     const id='data-i="'+i+'"',sg=segs(l.text);
-    let h='<div class="er'+(sel.has(i)?' sel':'')+(l.voz===2?' v2':l.voz===3?' v3':'')+'" '+id+'>'+tm(id,l.t)+'<div class="tx" '+id+' data-a="tx">'+(l.voz===2&&l.text?'<span class="vz">voz 2 ▶</span>':l.voz===3&&l.text?'<span class="vz">◆ centro / todos ◆</span>':'')+(l.text?esc(l.text):'<span class="vac">(renglón vacío)</span>')+(l.fin!=null?finCtl(id,l.fin):'')+'</div><div class="ac">'+(l.text?'<button class="fnb" data-a="fn" '+id+' aria-label="Marcar dónde termina">⏹</button>':'')+'<button class="mk" data-a="mk" '+id+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+id+' aria-label="Reproducir desde aquí">▶</button><button class="mn" data-a="mn" '+id+' aria-label="Más opciones">⋮</button></div></div>';
+    let h='<div class="er'+(sel.has(i)?' sel':'')+(l.voz===2?' v2':l.voz===3?' v3':'')+'" '+id+'>'+tm(id,l.t)+'<div class="tx" '+id+' data-a="tx">'+(l.voz===2&&l.text?'<span class="vz">voz 2 ▶</span>':l.voz===3&&l.text?'<span class="vz">◆ centro / todos ◆</span>':'')+(l.text?esc(l.text):'<span class="vac">(renglón vacío)</span>')+(l.fin!=null?finCtl(id,l.fin):'')+'</div><div class="ac">'+(l.text?'<button class="fnb" data-a="fn" '+id+' aria-label="Marcar dónde termina">⏹</button>':'')+'<button class="mk" data-a="mk" '+id+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+id+' aria-label="Reproducir desde aquí">▶</button>'+(l.fin!=null?'<button class="pf" data-a="pf" '+id+' aria-label="Reproducir solo hasta el fin">▶<small>⏹</small></button>':'')+'<button class="mn" data-a="mn" '+id+' aria-label="Más opciones">⋮</button></div></div>';
     sg.forEach(([a,b],g)=>{const gid=id+' data-g="'+g+'"';
-      const cen=l.mc&&l.mc[g];h+='<div class="er bg'+(cen?' bc':'')+'" '+gid+'>'+tm(gid,l.mk[g]??null)+'<div class="tx" '+gid+' data-a="gt">'+(cen?'<span class="vz">◆ fondo centrado ◆</span>':'')+esc(sinPar(l.text.slice(a,b))||'…')+(l.mf&&l.mf[g]!=null?finCtl(gid,l.mf[g]):'')+'</div><div class="ac"><button class="fnb" data-a="fn" '+gid+' aria-label="Marcar dónde termina">⏹</button><button class="mk" data-a="mk" '+gid+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+gid+' aria-label="Reproducir desde aquí">▶</button><button class="mn" data-a="rm" '+gid+' aria-label="Opciones de la voz de fondo">⋮</button></div></div>'});
+      const cen=l.mc&&l.mc[g];h+='<div class="er bg'+(cen?' bc':'')+'" '+gid+'>'+tm(gid,l.mk[g]??null)+'<div class="tx" '+gid+' data-a="gt">'+(cen?'<span class="vz">◆ fondo centrado ◆</span>':'')+esc(sinPar(l.text.slice(a,b))||'…')+(l.mf&&l.mf[g]!=null?finCtl(gid,l.mf[g]):'')+'</div><div class="ac"><button class="fnb" data-a="fn" '+gid+' aria-label="Marcar dónde termina">⏹</button><button class="mk" data-a="mk" '+gid+' aria-label="Marcar ahora">⏱</button><button data-a="pl" '+gid+' aria-label="Reproducir desde aquí">▶</button>'+(l.mf&&l.mf[g]!=null?'<button class="pf" data-a="pf" '+gid+' aria-label="Reproducir solo hasta el fin">▶<small>⏹</small></button>':'')+'<button class="mn" data-a="rm" '+gid+' aria-label="Opciones de la voz de fondo">⋮</button></div></div>'});
     if(l.text&&sinPar(l.text.replace(/\([^)]*\)?/g,'')))h+='<button class="addbg" data-a="add" '+id+'>+ Voz de fondo</button>';
     return h}).join('')+'<button class="addln" data-a="end">＋ Agregar versos al final</button>';
   edOn=-2;pintaSel();
@@ -590,6 +592,9 @@ $('eList').addEventListener('click',async e=>{
   if(a==='fv'){const cur=g==null?l.fin:(l.mf||{})[g];const t=await pedirTiempo(cur,true);if(t==null)return;
     if(t<0){if(g==null)l.fin=null;else delete l.mf[g]}else if(g==null)l.fin=t;else{l.mf=l.mf||{};l.mf[g]=t}cambio();edRender();return}
   if(a==='tv'){const t=await pedirTiempo(g==null?l.t:(l.mk[g]??l.t));if(t==null)return;if(g==null)l.t=t;else l.mk[g]=t;cambio();edRender();return}
+  if(a==='pf'){if(sinCancion())return;const t=g==null?(l.t??tBase(i)):(l.mk[g]??l.t??tBase(i)),h=g==null?l.fin:l.mf[g];
+    // ▶⏹: suena desde el inicio y se detiene justo en el fin de esta línea o voz de fondo
+    oirHasta(t-(AJ.ant?1:0),h!=null&&h>t?h:null);return}
   if(a==='pl'){if(sinCancion())return;const t=g==null?(l.t??tBase(i)):(l.mk[g]??l.t??tBase(i));
     // ▶ sigue sonando después del fin, para oír el cambio de línea; el color marca dónde termina cada cosa
     oirHasta(t-(AJ.ant?1:0),null);return}
