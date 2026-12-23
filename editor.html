@@ -511,7 +511,20 @@ let sel=new Set(),clip=[];
 const finCtl=(attr,t)=>'<span class="fc"><button class="fpm" data-a="fdn" '+attr+' aria-label="Terminar antes">−</button><button class="fv" data-a="fv" '+attr+'>⏹ fin '+fmt(t,AJ.ms)+'</button><button class="fpm" data-a="fup" '+attr+' aria-label="Terminar después">+</button></span>';
 // escuchar el final: suena desde un poco antes y se pausa justo en el fin marcado
 let pararEn=null,pararT=0;
-function oirFin(t){oirHasta(Math.max(0,t-1.5),t)}
+// −/+ del fin: suena hasta el fin, un silencio corto, y sigue lo que viene justo después del fin.
+// Así se oye de qué lado del corte queda cada palabra (lo de antes del silencio es de esta línea; lo de después ya no).
+function oirFin(t){
+  if(!WA){oirHasta(Math.max(0,t-1.5),t);return}
+  clearInterval(pararT);pararEn=null;
+  const a=Math.max(0,t-1.5),dur1=(t-a)/WA.rate,hueco=.45,dur2=.9/WA.rate;
+  waPlay(a,dur1);const sn1=WA.src,t1=WA.t0+dur1+hueco;
+  const sn2=WA.ctx.createBufferSource();sn2.buffer=WA.buf;sn2.playbackRate.value=WA.rate;sn2.connect(WA.ctx.destination);
+  sn2.start(t1,Math.min(WA.buf.duration-.01,t),dur2);
+  // si se toca otra cosa antes, se cancela la segunda parte
+  const corta=()=>{try{sn2.stop()}catch{}sn2.disconnect()};
+  const vigila=setInterval(()=>{if(!WA||WA.src!==sn1&&WA.src!==null){corta();clearInterval(vigila)}},30);
+  sn2.onended=()=>{clearInterval(vigila);sn2.disconnect()};
+}
 // suena desde "desde" y, si hay "hasta", se pausa justo ahí
 function oirHasta(desde,hasta){if(!aud.src)return;clearInterval(pararT);
   if(WA){pararEn=null;desde=Math.max(0,desde);waPlay(desde,hasta!=null?(hasta-desde)/WA.rate:null);return}
