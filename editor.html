@@ -211,6 +211,14 @@ pre.prev{white-space:pre-wrap;background:#0c050e;border:1px solid var(--line);bo
 <label class="sw"><input type="checkbox" id="aEsp"><span><b>Guardar la letra con un espacio al principio</b><br><span class="muted">[00:15.29] Hola en vez de [00:15.29]Hola. Solo es estética.</span></span></label>
 <label class="sw"><input type="checkbox" id="aSig" checked><span><b>Bajar a la siguiente línea al marcar</b><br><span class="muted">Después de tocar ⏱, la lista se mueve sola a la que sigue.</span></span></label>
 <label class="sw"><input type="checkbox" id="aAnt"><span><b>▶ empieza 1 segundo antes</b><br><span class="muted">Para escuchar la entrada de la línea con un poco de margen.</span></span></label>
+<div class="sw"><span style="flex:1"><b>Retraso del audio: <span id="aLatV">0 ms</span></b><br><span class="muted">Con audífonos Bluetooth (y en algunos teléfonos) el sonido llega tarde: lo que oyes va atrasado respecto al reloj, y los tiempos que marcas y los fines con −/+ quedan corridos. Calíbralo una vez con los audífonos que usas para editar.</span></span><button id="aLatB">Calibrar</button></div>
+</div>
+<div id="calib" class="card" hidden>
+<h2 style="margin:0 0 4px;font-size:17px">Calibrar el retraso</h2>
+<p class="muted" style="margin:0 0 10px">Ponte los audífonos con los que editas. Suena un «tic» cada segundo y medio. <b>Toca el botón grande justo al ritmo de cada tic</b> (como si llevaras el ritmo con el pie), unas 8 veces. Después ajusta fino con −/+ hasta que el círculo destelle justo cuando oyes el tic.</p>
+<div style="display:flex;align-items:center;gap:14px;justify-content:center;margin:8px 0"><div id="calDot" style="width:46px;height:46px;border-radius:50%;background:#3a2442"></div><button id="calTap" class="pri" style="min-width:150px;min-height:64px;font-size:18px">Tocar al tic</button></div>
+<p id="calMsg" class="muted" style="text-align:center;margin:6px 0">Toca «Empezar».</p>
+<div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><button id="calGo">Empezar</button><button id="calMenos">− 20 ms</button><button id="calMas">+ 20 ms</button><button id="calCero" class="ghost">Poner en 0</button><button id="calFin" class="ghost">Listo</button></div>
 </div>
 <div class="card">
 <h2 style="margin:0 0 4px;font-size:17px">Carpetas</h2>
@@ -235,7 +243,7 @@ const p2=n=>String(n).padStart(2,'0');
 const aud=$('aud');
 
 /* ---------- ajustes ---------- */
-const AJ={paso:100,ms:false,esp:false,sig:true,ant:false};
+const AJ={paso:100,ms:false,esp:false,sig:true,ant:false,lat:0};
 try{Object.assign(AJ,JSON.parse(localStorage.getItem('ed-aj')||'{}'))}catch{}
 const guardaAj=()=>{try{localStorage.setItem('ed-aj',JSON.stringify(AJ))}catch{}};
 $('aPaso').value=String(AJ.paso);$('aMs').checked=AJ.ms;$('aEsp').checked=AJ.esp;$('aSig').checked=AJ.sig;$('aAnt').checked=AJ.ant;
@@ -244,6 +252,34 @@ $('aMs').onchange=e=>{AJ.ms=e.target.checked;guardaAj();if(P)edRender()};
 $('aEsp').onchange=e=>{AJ.esp=e.target.checked;guardaAj()};
 $('aSig').onchange=e=>{AJ.sig=e.target.checked;guardaAj()};
 $('aAnt').onchange=e=>{AJ.ant=e.target.checked;guardaAj()};
+/* ---------- retraso del audio: el teléfono suena atrasado respecto a aud.currentTime (sobre todo con Bluetooth).
+   Todo el editor usa "lo que oyes" = currentTime − retraso: al marcar, al alumbrar y al pausar en el fin. ---------- */
+const lat=()=>(AJ.lat||0)/1000;
+const pintaLat=()=>{$('aLatV').textContent=(AJ.lat||0)+' ms'};pintaLat();
+let calA=null,calUrl=null,calTaps=[],calRaf=0;const CAL_P=1.5;
+function calWav(){const sr=22050,n=Math.round(sr*CAL_P*40),d=new DataView(new ArrayBuffer(44+n*2));
+  const w=(o,t)=>{for(let k=0;k<t.length;k++)d.setUint8(o+k,t.charCodeAt(k))};
+  w(0,'RIFF');d.setUint32(4,36+n*2,true);w(8,'WAVEfmt ');d.setUint32(16,16,true);d.setUint16(20,1,true);d.setUint16(22,1,true);
+  d.setUint32(24,sr,true);d.setUint32(28,sr*2,true);d.setUint16(32,2,true);d.setUint16(34,16,true);w(36,'data');d.setUint32(40,n*2,true);
+  const per=Math.round(sr*CAL_P),cl=Math.round(sr*.03);
+  for(let i=0;i<n;i++){const k=i%per;const v=k<cl?Math.sin(2*Math.PI*1800*k/sr)*(1-k/cl)*.8:0;d.setInt16(44+i*2,v*32767,true)}
+  return new Blob([d.buffer],{type:'audio/wav'})}
+function calPara(){if(calA){calA.pause();calA=null}if(calUrl){URL.revokeObjectURL(calUrl);calUrl=null}cancelAnimationFrame(calRaf);$('calDot').style.background='#3a2442'}
+$('aLatB').onclick=()=>{aud.pause();$('calib').hidden=false;$('calib').scrollIntoView({behavior:'smooth'})};
+$('calGo').onclick=()=>{calPara();calTaps=[];calUrl=URL.createObjectURL(calWav());calA=new Audio(calUrl);calA.play().catch(()=>{});
+  $('calMsg').textContent='Toca el botón grande al ritmo de cada tic…';
+  (function f(){calRaf=requestAnimationFrame(f);if(!calA)return;const o=((calA.currentTime-lat())%CAL_P+CAL_P)%CAL_P;$('calDot').style.background=o<.12?'#ff4fa3':'#3a2442'})()};
+$('calTap').onclick=()=>{if(!calA||calA.paused)return;
+  // dónde cayó el toque respecto al tic, en el reloj del audio: eso es el retraso (entre −0,3 y 1,2 s)
+  let o=calA.currentTime%CAL_P;if(o>1.2)o-=CAL_P;calTaps.push(o);
+  if(calTaps.length<4){$('calMsg').textContent='Sigue… ('+calTaps.length+')';return}
+  const v=[...calTaps].slice(-8).sort((a,b)=>a-b),m=v[Math.floor(v.length/2)];
+  AJ.lat=Math.max(0,Math.round(m*1000/10)*10);guardaAj();pintaLat();
+  $('calMsg').textContent='Retraso: '+AJ.lat+' ms ('+calTaps.length+' toques). Sigue tocando para afinarlo, o ajusta con −/+ mirando el círculo.'};
+$('calMenos').onclick=()=>{AJ.lat=Math.max(0,(AJ.lat||0)-20);guardaAj();pintaLat();$('calMsg').textContent='Retraso: '+AJ.lat+' ms'};
+$('calMas').onclick=()=>{AJ.lat=Math.min(2000,(AJ.lat||0)+20);guardaAj();pintaLat();$('calMsg').textContent='Retraso: '+AJ.lat+' ms'};
+$('calCero').onclick=()=>{AJ.lat=0;guardaAj();pintaLat();$('calMsg').textContent='Retraso: 0 ms'};
+$('calFin').onclick=()=>{calPara();$('calib').hidden=true};
 
 const fmt=(s,ms)=>{s=Math.max(0,s||0);if(ms){const c=Math.round(s*1000),m=Math.floor(c/60000),r=c%60000;return p2(m)+':'+p2(Math.floor(r/1000))+'.'+String(r%1000).padStart(3,'0')}
   const c=Math.round(s*100),m=Math.floor(c/6000),r=c%6000;return p2(m)+':'+p2(Math.floor(r/100))+'.'+p2(r%100)};
@@ -301,7 +337,7 @@ function escribirLRC(p,conMeta){
 
 /* ---------- pantallas (con historial para que «atrás» funcione) ---------- */
 const SCR=['sHome','sCrear','sEd','sFin','sAj'];
-function show(id,push){SCR.forEach(s=>$(s).hidden=s!==id);window.scrollTo(0,0);if(push!==false)history.pushState({s:id},'');cur=id;if(id==='sHome')pintaHome();if(id==='sFin')pintaFin();if(id==='sEd'){edRender();requestAnimationFrame(()=>{const r=document.querySelector('.er.on');if(r)r.scrollIntoView({block:'center'})})}}
+function show(id,push){if(id!=='sAj'&&typeof calPara==='function'){calPara();$('calib').hidden=true}SCR.forEach(s=>$(s).hidden=s!==id);window.scrollTo(0,0);if(push!==false)history.pushState({s:id},'');cur=id;if(id==='sHome')pintaHome();if(id==='sFin')pintaFin();if(id==='sEd'){edRender();requestAnimationFrame(()=>{const r=document.querySelector('.er.on');if(r)r.scrollIntoView({block:'center'})})}}
 let cur='sHome';
 history.replaceState({s:'sHome'},'');
 window.addEventListener('popstate',e=>{if(cur==='sEd'&&sel.size&&e.state&&e.state.s!=='sEd'){limpiaSel();history.pushState({s:'sEd'},'');return}const s=e.state&&e.state.s||'sHome';if(cur==='sEd'&&s!=='sFin'&&s!=='sAj'){aud.pause()}show(s,false)});
@@ -454,7 +490,7 @@ function oirFin(t){oirHasta(Math.max(0,t-1.5),t)}
 // suena desde "desde" y, si hay "hasta", se pausa justo ahí
 function oirHasta(desde,hasta){if(!aud.src)return;clearInterval(pararT);pararEn=hasta??null;aud.currentTime=Math.max(0,desde);aud.play().catch(()=>{});
   if(pararEn==null)return;
-  pararT=setInterval(()=>{if(pararEn==null||aud.paused){clearInterval(pararT);return}if(aud.currentTime>=pararEn){aud.pause();pararEn=null;clearInterval(pararT)}},20)}
+  pararT=setInterval(()=>{if(pararEn==null||aud.paused){clearInterval(pararT);return}if(aud.currentTime-lat()>=pararEn){aud.pause();pararEn=null;clearInterval(pararT)}},20)}
 function edRender(){
   if(!P)return;const L=$('eList');
   const tm=(attr,t)=>'<div class="tm"><button data-a="up" '+attr+' aria-label="Sumar">+</button><button class="tv'+(t==null?' sin':'')+'" data-a="tv" '+attr+' aria-label="Escribir el tiempo">'+(t==null?'--:--.--':fmt(t,AJ.ms))+'</button><button data-a="dn" '+attr+' aria-label="Restar">−</button></div>';
@@ -475,7 +511,7 @@ function limpiaSel(){sel.clear();pintaSel()}
 const lineaEn=i=>$('eList').querySelector('.er:not(.bg)[data-i="'+i+'"]');
 function flash(el){if(!el)return;el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),350)}
 function cambio(){guardarPronto()}
-const ahora=()=>aud.currentTime||0;
+const ahora=()=>Math.max(0,(aud.currentTime||0)-lat());
 function sinCancion(){if(!aud.src){toast('Primero toca abajo para elegir la canción.');return true}return false}
 const tBase=i=>{for(let k=i;k>=0;k--)if(P.lines[k].t!=null)return P.lines[k].t;return 0};
 // mantener presionado = seleccionar
@@ -612,7 +648,7 @@ $('pRw').onclick=()=>{aud.currentTime=Math.max(0,ahora()-5)};
 $('pFf').onclick=()=>{aud.currentTime=Math.min(aud.duration||0,ahora()+5)};
 $('pRate').onchange=e=>{aud.playbackRate=+e.target.value};
 let arrastra=false;
-$('pSeek').addEventListener('input',e=>{arrastra=true;if(aud.duration){aud.currentTime=e.target.value/1000*aud.duration;$('pCur').textContent=mmss(aud.currentTime)}});
+$('pSeek').addEventListener('input',e=>{arrastra=true;if(aud.duration){aud.currentTime=e.target.value/1000*aud.duration;$('pCur').textContent=fmt(aud.currentTime)}});
 $('pSeek').addEventListener('change',()=>{arrastra=false});
 aud.addEventListener('loadedmetadata',()=>{$('pDur').textContent=mmss(aud.duration)});
 aud.addEventListener('play',()=>{$('pPlay').textContent='❚❚';$('pPlay').ariaLabel='Pausar'});
