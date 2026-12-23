@@ -142,6 +142,29 @@ public class MainActivity extends Activity {
                 return null;
             }
             String ruta = u.getPath();
+            if (ruta != null && ruta.startsWith("/__musica")) {
+                // una canción de la carpeta de música elegida, para que el editor la cargue sola
+                Uri a = arbol("mus");
+                String id = u.getQueryParameter("id");
+                if (a == null || id == null) return vacio(404);
+                try {
+                    InputStream in = getContentResolver().openInputStream(DocumentsContract.buildDocumentUriUsingTree(a, id));
+                    if (in == null) return vacio(404);
+                    String n = id.toLowerCase();
+                    String mt = n.endsWith(".m4a") || n.endsWith(".aac") ? "audio/mp4" : n.endsWith(".flac") ? "audio/flac"
+                            : n.endsWith(".wav") ? "audio/wav" : n.endsWith(".ogg") || n.endsWith(".opus") ? "audio/ogg"
+                            : n.endsWith(".webm") ? "audio/webm" : "audio/mpeg";
+                    WebResourceResponse r = new WebResourceResponse(mt, null, in);
+                    Map<String, String> h = new HashMap<String, String>();
+                    h.put("Cross-Origin-Resource-Policy", "same-origin");
+                    h.put("Cache-Control", "no-store");
+                    r.setStatusCodeAndReasonPhrase(200, "OK");
+                    r.setResponseHeaders(h);
+                    return r;
+                } catch (Exception e) {
+                    return vacio(404);
+                }
+            }
             if (ruta == null || ruta.equals("/") || ruta.isEmpty()) {
                 ruta = "/editor.html";
             }
@@ -486,7 +509,9 @@ public class MainActivity extends Activity {
                     String n = c.getString(1);
                     if (n == null) continue;
                     String l = n.toLowerCase();
-                    if (!l.endsWith(".lrc") && !l.endsWith(".txt")) continue;
+                    if ("mus".equals(tipo)) {
+                        if (!l.matches(".*\\.(mp3|m4a|aac|flac|wav|ogg|opus|webm|wma)$")) continue;
+                    } else if (!l.endsWith(".lrc") && !l.endsWith(".txt")) continue;
                     JSONObject o = new JSONObject();
                     o.put("id", c.getString(0));
                     o.put("name", n);

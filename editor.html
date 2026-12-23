@@ -229,6 +229,7 @@ pre.prev{white-space:pre-wrap;background:#0c050e;border:1px solid var(--line);bo
 <div id="dirSi">
 <div class="sw"><span style="flex:1"><b>De dónde saco las letras</b><br><span class="muted">Sus .lrc y .txt aparecen en el inicio para editarlos.</span><br><span id="dSrc" class="dname">Sin elegir</span></span><span class="dbt"><button id="dSrcB">Elegir</button><button id="dSrcX" class="ghost" aria-label="Quitar carpeta de letras">✕</button></span></div>
 <div class="sw"><span style="flex:1"><b>Dónde guardo</b><br><span class="muted">Ahí se guarda directo al tocar «Guardar .lrc», en el editor y en el karaoke. Si ya existe un archivo con ese nombre, se reemplaza.</span><br><span id="dDst" class="dname">Sin elegir</span></span><span class="dbt"><button id="dDstB">Elegir</button><button id="dDstX" class="ghost" aria-label="Quitar carpeta de guardado">✕</button></span></div>
+<div class="sw"><span style="flex:1"><b>Dónde está mi música</b><br><span class="muted">Al abrir o crear una letra, busco aquí la canción con el nombre más parecido y la pongo sola. Si me equivoco, toca el nombre de la canción abajo para elegir otra.</span><br><span id="dMus" class="dname">Sin elegir</span></span><span class="dbt"><button id="dMusB">Elegir</button><button id="dMusX" class="ghost" aria-label="Quitar carpeta de música">✕</button></span></div>
 </div>
 </div>
 </div>
@@ -364,6 +365,37 @@ window.addEventListener('pagehide',()=>{if(sucio)guardarYa()});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&sucio)guardarYa()});
 const nuevoId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
+/* ---------- buscar la canción por parecido en la carpeta de música ---------- */
+const RUIDO=new Set('official video audio lyric lyrics letra sub subs subtitulado subtitulada traducido traducida traduccion al a de del la el en y the and of with by hd 4k 1080p 720p mv pv full version ver tv size oficial video musical music cover remastered mp3 m4a español espanol english sub. amv edit'.split(' '));
+function palabrasDe(n){
+  return (n||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/\.(mp3|m4a|aac|flac|wav|ogg|opus|webm|wma|lrc|txt)$/,'')
+    .replace(/[^a-z0-9\u3040-\u30ff\u4e00-\u9fff]+/g,' ').split(' ').filter(w=>w&&!RUIDO.has(w)).map(w=>({op:'opening',ed:'ending',ost:'soundtrack'})[w]||w);
+}
+function parecido(lrc,aud){
+  const a=palabrasDe(lrc),b=new Set(palabrasDe(aud));if(!a.length||!b.size)return 0;
+  // los números tienen que coincidir (Opening 20 no es Opening 19)
+  const na=a.filter(w=>/^\d+$/.test(w)),nb=[...b].filter(w=>/^\d+$/.test(w));
+  if(na.some(n=>!b.has(n))||nb.some(n=>!a.includes(n)))return 0;
+  const tiene=a.filter(w=>b.has(w)).length;
+  return tiene/a.length*0.8+tiene/b.size*0.2;
+}
+function cancionesParecidas(){
+  if(!APK||!carpeta('mus')||!P)return[];
+  let fs=[];try{fs=JSON.parse(AndroidLRC.listFolder('mus')||'[]')}catch{}if(!Array.isArray(fs))return[];
+  const nombres=[P.fileName,P.name,P.meta&&P.meta.ti&&((P.meta.ar?P.meta.ar+' ':'')+P.meta.ti)].filter(Boolean);
+  return fs.map(f=>({...f,p:Math.max(...nombres.map(n=>parecido(n,f.name)))})).sort((x,y)=>y.p-x.p);
+}
+async function cargarDeMusica(f){
+  try{const r=await fetch('/__musica?id='+encodeURIComponent(f.id));if(!r.ok)throw 0;
+    const b=await r.blob();ponAudio(b,f.name);P.audioName=f.name;
+    try{await dbPut('a',{blob:b,name:f.name},P.id)}catch{}guardarPronto();return true}
+  catch{toast('No pude abrir '+f.name+'.');return false}
+}
+async function buscarSola(){
+  const c=cancionesParecidas();if(!c.length||c[0].p<0.6)return;
+  if(await cargarDeMusica(c[0]))toast('♪ Puse «'+c[0].name+'». Si no es, toca su nombre abajo.');
+}
 async function abrir(id){
   const p=await dbGet('p',id);if(!p){toast('No encontré esa letra.');return}
   P=p;P.lines.forEach(l=>{l.mk=l.mk||{}});P.meta=P.meta||{};
@@ -373,6 +405,7 @@ async function abrir(id){
   if(a&&a.blob){ponAudio(a.blob,a.name)}
   $('eTit').textContent=P.name||'Editor';
   show('sEd');
+  if(!(a&&a.blob))buscarSola();
 }
 let audTok=0;
 function ponAudio(blob,name){
@@ -432,12 +465,13 @@ const APK=!!(window.AndroidLRC&&AndroidLRC.listFolder);
 const carpeta=t=>APK?(AndroidLRC.folderName(t)||''):'';
 function pintaDirs(){
   $('dirNo').hidden=APK;$('dirSi').hidden=!APK;if(!APK)return;
-  const s=carpeta('src'),d=carpeta('dst');
+  const s=carpeta('src'),d=carpeta('dst'),mu=carpeta('mus');$('dMus').textContent=mu?'📁 '+mu:'Sin elegir';$('dMusX').hidden=!mu;
   $('dSrc').textContent=s?'📁 '+s:'Sin elegir';$('dDst').textContent=d?'📁 '+d:'Sin elegir';$('dSrcX').hidden=!s;$('dDstX').hidden=!d;
 }
 window.__androidFolder=(t,n)=>{pintaDirs();if(n)toast('Carpeta elegida: '+n);if(t==='src')pintaHome()};
 $('dSrcB').onclick=()=>AndroidLRC.pickFolder('src');$('dDstB').onclick=()=>AndroidLRC.pickFolder('dst');
-$('dSrcX').onclick=()=>{AndroidLRC.forgetFolder('src');pintaDirs()};$('dDstX').onclick=()=>{AndroidLRC.forgetFolder('dst');pintaDirs()};
+$('dSrcX').onclick=()=>{AndroidLRC.forgetFolder('src');pintaDirs()};
+$('dMusB').onclick=()=>AndroidLRC.pickFolder('mus');$('dMusX').onclick=()=>{AndroidLRC.forgetFolder('mus');pintaDirs()};$('dDstX').onclick=()=>{AndroidLRC.forgetFolder('dst');pintaDirs()};
 pintaDirs();
 let dirFiles=[];
 async function pintaDir(q){
@@ -685,7 +719,11 @@ let ultimoRadio='t';
 $('eOk').onclick=()=>{guardarYa();show('sFin')};
 
 /* reproductor */
-$('pSong').onclick=()=>$('pFile').click();
+$('pSong').onclick=()=>{
+  const c=cancionesParecidas().slice(0,8);
+  if(!c.length){$('pFile').click();return}
+  menu('Elegir la canción',[...c.map(f=>[(f.p>=0.6?'★ ':'')+f.name,()=>cargarDeMusica(f)]),['Buscar en otra parte del teléfono…',()=>$('pFile').click()]]);
+};
 $('pFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f||!P)return;ponAudio(f,f.name);
   try{await dbPut('a',{blob:f,name:f.name},P.id)}catch{toast('La canción no se pudo guardar en la app; tendrás que elegirla otra vez la próxima.')}
   P.audioName=f.name;guardarPronto()};
