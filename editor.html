@@ -124,6 +124,8 @@ header.bar button{min-width:44px;padding:0 10px;background:none;border-color:tra
 #toast{position:fixed;left:50%;bottom:180px;transform:translateX(-50%);z-index:60;background:#000c;color:#fff;padding:10px 16px;border-radius:20px;font-size:14px;max-width:90vw;text-align:center;pointer-events:none;opacity:0;transition:opacity .2s}
 #toast.on{opacity:1}
 pre.prev{white-space:pre-wrap;background:#0c050e;border:1px solid var(--line);border-radius:12px;padding:10px;font:12.5px/1.5 ui-monospace,monospace;color:var(--mut);max-height:40vh;overflow:auto;margin:0}
+.est{font-size:12px;font-weight:700;text-align:center;padding:2px 0;color:#ffd166}
+#pCur{min-width:62px;font-variant-numeric:tabular-nums}
 </style>
 </head>
 <body>
@@ -162,7 +164,7 @@ pre.prev{white-space:pre-wrap;background:#0c050e;border:1px solid var(--line);bo
 <header class="bar selbar" id="sBar" hidden><button id="sX" aria-label="Quitar selección">←</button><h1 id="sCnt">1</h1><button id="sMult" aria-label="Edición múltiple de tiempos">⇅</button><button id="sEdit" aria-label="Modificar la letra">✏</button><button id="sDel" aria-label="Borrar">🗑</button><button id="sMn" aria-label="Más opciones">⋮</button></header>
 <div id="eList"></div>
 <div id="ply">
-<button id="pSong" class="song none">Toca para seleccionar una canción</button>
+<div id="pEst" class="est" hidden></div><button id="pSong" class="song none">Toca para seleccionar una canción</button>
 <div class="seek"><span id="pCur">00:00</span><input type="range" id="pSeek" min="0" max="1000" value="0" aria-label="Posición"><span id="pDur">00:00</span></div>
 <div class="pbtn"><button id="pRw" aria-label="Atrás 5 segundos">5 «</button><button id="pPlay" class="pri" aria-label="Reproducir">▶</button><button id="pFf" aria-label="Adelante 5 segundos">» 5</button>
 <select id="pRate" aria-label="Velocidad"><option value="1">1×</option><option value="0.75">0.75×</option><option value="0.5">0.5×</option></select></div>
@@ -323,7 +325,7 @@ const nuevoId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 async function abrir(id){
   const p=await dbGet('p',id);if(!p){toast('No encontré esa letra.');return}
   P=p;P.lines.forEach(l=>{l.mk=l.mk||{}});P.meta=P.meta||{};
-  audTok++;aud.pause();if(audUrl){URL.revokeObjectURL(audUrl);audUrl=null}aud.removeAttribute('src');aud.load();
+  audTok++;$('pEst').hidden=true;aud.pause();if(audUrl){URL.revokeObjectURL(audUrl);audUrl=null}aud.removeAttribute('src');aud.load();
   $('pSong').textContent='Toca para seleccionar una canción';$('pSong').classList.add('none');
   const a=await dbGet('a',P.id).catch(()=>null);
   if(a&&a.blob){ponAudio(a.blob,a.name)}
@@ -339,7 +341,7 @@ function ponAudio(blob,name){
 // un MP3 (sobre todo de bitrate variable) no salta al segundo exacto: al darle ▶ o −/+ el teléfono cae un poco antes o después
 // y el reloj no coincide con lo que suena. Se decodifica la canción una vez a WAV, que sí salta exacto, y se cambia sin que se note.
 async function audioExacto(blob,tok){
-  const avisa=t=>{if(tok===audTok)$('pSong').textContent='♪ '+(P&&P.audioName||'')+'  '+t};
+  const avisa=t=>{if(tok===audTok){const e=$('pEst');e.hidden=false;e.textContent=t}};
   if(/wav/i.test(blob.type)){avisa('✔ exacto');return}
   let ctx;avisa('⏳ preparando…');
   try{
@@ -624,7 +626,7 @@ function encendidas(t){
   if(on!==edOn){edOn=on;const k=new Set(on.split(','));$('eList').querySelectorAll('.er').forEach(r=>r.classList.toggle('on',k.has(r.dataset.i+(r.dataset.g!=null?':'+r.dataset.g:''))))}})();
 setInterval(()=>{
   if(cur!=='sEd'||!P)return;const t=ahora();
-  $('pCur').textContent=mmss(t);if(aud.duration&&!arrastra)$('pSeek').value=Math.round(t/aud.duration*1000);
+  $('pCur').textContent=fmt(t);if(aud.duration&&!arrastra)$('pSeek').value=Math.round(t/aud.duration*1000);
   // se alumbra todo lo que está sonando: cada línea desde su inicio hasta su ⏹ fin (o hasta la siguiente línea),
   // y cada voz de fondo desde su ⏱ hasta su ⏹ fin, aunque se encimen
 
